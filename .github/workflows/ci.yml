@@ -44,6 +44,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gcc-multilib tshark python3-cryptography
+      - name: "cell_scan: overlapping FDD bands"
+        working-directory: apps/cell_scan
+        run: |
+          cc -std=c11 -Wall -Wextra -Imain tests/bands_test.c -o "$RUNNER_TEMP/bands"
+          "$RUNNER_TEMP/bands"
       - name: "cell_scan: candidate priority (scan_keep)"
         working-directory: apps/cell_scan
         run: |
