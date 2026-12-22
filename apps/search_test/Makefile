@@ -10,3 +10,7 @@ check: build/search.so
 	$(CC) -O2 -Wall -Wextra -DLTE_REUSE_CAPTURE -I$(scan) check_snapshot.c main/search.c main/fft.c \
 		$(scan)/pss.c $(scan)/sss.c $(scan)/synth.c -lm -o build/check_snapshot
 	./build/check_snapshot
+
+.PHONY: check-decode
+check-decode:
+	python3 check_decode.py

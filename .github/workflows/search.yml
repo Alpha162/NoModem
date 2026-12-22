@@ -15,6 +15,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make -C apps/search_test check
+      - run: pip install numpy
+      - run: make -C apps/search_test check-decode
   build:
     runs-on: ubuntu-latest
     container: espressif/idf:v6.1.1

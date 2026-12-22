@@ -2,8 +2,9 @@
 
 Two tests share the PSS and SSS detector from [cell_scan](../cell_scan) and a scalar FFT.
 The RAM test runs on the chip. For live signals, the chip captures samples and a Linux
-computer searches them. Neither path uses the S3 radio driver, decodes MIB/SIB1,
-calibrates the crystal, transmits LTE or attaches to a network. We tested the ESP32D0WDV3 on a Cheap Yellow Display (CYD) board using its
+computer searches them. With newer ESP-SDR firmware the computer can also
+[read the MIB, SIB1 and SI messages](#cell-information). Neither path uses the S3 radio
+driver, calibrates the crystal, transmits LTE or attaches to a network. We tested the ESP32D0WDV3 on a Cheap Yellow Display (CYD) board using its
 serial port only. Its display and touch controller are unused.
 
 ## Synthetic test on the board
@@ -83,7 +84,46 @@ opened, because the restart clears them. A Seeed XIAO ESP32C6 needs
 for the built-in one. With both pins left alone its antenna switch has no
 power and one known cell was found about half as often.
 An empty result can mean a missed signal. A repeated candidate still needs
-broadcast-channel validation. Keep cell identities out of public reports.
+broadcast-channel validation, for example with `cell_info.py` below. Keep cell identities out of public reports.
+
+## Cell information
+
+`cell_info.py` decodes the MIB and SIB1 of a cell, and with `--si` the SI messages that
+SIB1 lists, all on the computer. It is plain Python with NumPy and pyserial: no compiler needed.
+It needs native USB and ESP-SDR burst firmware with the `CAPPHASE` command (`CAPS` lists it).
+ESP-SDR has it since `b0c24f9`, newer than the version above: install `1e8715f`, used here, the same way.
+
+```sh
+make check-decode
+python cell_info.py /dev/ttyACM0 2120.3
+python cell_info.py /dev/ttyACM0 2120.3 --si --pcap si.pcap
+```
+
+A burst of 1.024 ms is hardly longer than a 1 ms subframe, so it has to be aimed.
+`CAPPHASE FIXED` sets where it starts within the board's millisecond. The MIB gives the
+frame number, and from then on the client asks for each burst in the millisecond where
+SIB1 or an SI window is due.
+
+A burst holds 16 MHz, less than a 20 MHz cell. If the client reports that grants lie outside
+the captured band, tune away with `--tune-offset-mhz -2` (or 2). `--gpio` works as above.
+
+Not supported: extended cyclic prefix or PHICH duration, 1.4 MHz cells, and system information
+scheduled with DCI format 1C or on distributed resource blocks.
+
+The SI messages are printed in hexadecimal. Wireshark reads the `--pcap` file:
+
+```sh
+tshark -r si.pcap -V -o 'uat:user_dlts:"User 0 (DLT=147)","lte-rrc.bcch.dl.sch","0","","0",""'
+```
+
+The output identifies cells and so your location. Keep it out of public reports.
+
+`make check-decode` runs synthetic subframes through the decoder. The synthesiser shares the
+resource element positions with the decoder, so a mistake there would only show on a live cell.
+
+Tried with Seeed XIAO ESP32C6 boards and external antennas, on Windows: six cells of three
+operators in bands 1, 7 and 40, FDD and TDD, of 10, 15 and 20 MHz, all with four antenna ports.
+Other antenna counts and bandwidths have only been tested on synthetic signals.
 
 ## Board report
 
