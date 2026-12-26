@@ -9,8 +9,6 @@ idf_component_register(SRCS "lte_ue_api.c" "lte_ue_access.c" "lte_ue_setup.c" "l
                             "${uicc}/utils/ss_profile.c"
                             "${uicc}/src/softsim/milenage/milenage.c"
                             "${uicc}/src/softsim/milenage/milenage_usim.c"
-                            "${uicc}/src/softsim/crypto/aes-internal.c"
-                            "${uicc}/src/softsim/crypto/aes-internal-enc.c"
                        # ".": the apps' attach and the netif's bring-up use the private headers.
                        INCLUDE_DIRS "include" "."
                        PRIV_INCLUDE_DIRS "${uicc}/include" "${uicc}/src/softsim"

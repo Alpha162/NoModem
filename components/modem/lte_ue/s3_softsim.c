@@ -11,8 +11,6 @@
 #pragma push_macro("__must_check")
 #undef __must_check
 #include "milenage/milenage_usim.h"
-#include "crypto/aes.h"
-#include "crypto/aes_wrap.h"
 #pragma pop_macro("__must_check")
 #include "uicc/utils.h"
 
@@ -166,22 +164,4 @@ int s3_softsim_authenticate(const struct s3_softsim_profile *profile,
 	ss_memzero(&keys, sizeof(keys));
 	ss_memzero(&result, sizeof(result));
 	return rc;
-}
-
-void ss_memzero(void *ptr, size_t len)
-{
-	volatile uint8_t *byte = ptr;
-
-	while (len--) *byte++ = 0;
-}
-
-/* Software AES for Milenage and NAS/AS security. */
-int aes_128_encrypt_block(const uint8_t *key, const uint8_t *input, uint8_t *output)
-{
-	void *ctx = aes_encrypt_init(key, 16);
-
-	if (!ctx) return -ENOMEM;
-	aes_encrypt(ctx, input, output);
-	aes_encrypt_deinit(ctx);
-	return 0;
 }
