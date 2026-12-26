@@ -21,6 +21,10 @@ foreach(map "$ENV{HOME}=~" "$ENV{IDF_PATH}=/IDF" "${repo}=.") # the last match w
     idf_build_set_property(COMPILE_OPTIONS "-ffile-prefix-map=${map}" APPEND)
   endif()
 endforeach()
+# The lab build can pass the phones' packets to a PC program and back (components/tower/core/tower_host.h).
+if("$ENV{CELL_TOWER_LAB}" STREQUAL "1")
+  idf_build_set_property(COMPILE_DEFINITIONS "TOWER_HOST=1" APPEND)
+endif()
 # Lab variants: TOWER_DEFS="M4_MSG3_THIRD=1;M4_SI_WINDOW=1" at configure time (the main image sets none).
 foreach(def $ENV{TOWER_DEFS})
   idf_build_set_property(COMPILE_DEFINITIONS "${def}" APPEND)
