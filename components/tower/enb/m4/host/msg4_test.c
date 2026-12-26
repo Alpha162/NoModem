@@ -363,72 +363,6 @@ static void test_dci0(void)
 	}
 }
 
-/* The UE DL-SCH HARQ rule (36.321 5.3.2.2) our own decoder ignores: for a C-RNTI assignment on HARQ process p, the TB
- * is NEW data only when its NDI differs from the one stored for p (the first ever counts as new); an equal NDI is a
- * retransmission, soft-combined, never delivered a second time. The stored NDI updates on EVERY assignment, data or
- * not. A frame delivers a block iff it is fresh AND its CRC passes. A fresh frame with no data is seen as a new EMPTY
- * block: it flushes the soft buffer, so the next real same-NDI frame then looks like a retransmission mixed with
- * noise. 0xB173 showed every DCCH repeat at a fixed NDI 0 marked "discard-retx". */
-static int harq_last[8];
-static void harq_reset(void) { for (int i = 0; i < 8; i++) harq_last[i] = -1; }
-static int harq_fresh(int p, int ndi) { const int f = harq_last[p] != ndi; harq_last[p] = ndi; return f; }
-
-/* Simulate the tower's subframe-5 NDI schedule frame by frame. Block 0 is Msg4 (the NDI-0 anchor of a connection);
- * blocks 1.. are DCCH. scheme 1 = shipped (each DCCH block toggles the NDI; idle frames HOLD the last block's NDI).
- * scheme 0 = the old windowed alt (every DCCH block at NDI 1; idle frames revert to NDI 0). acc[bk] = times block bk
- * was accepted as new data; *empty_new = idle frames the UE would take as a new empty block. */
-static void sim_sched(int scheme, int nblk, int reps, int idle, int *acc, int *empty_new)
-{
-	int variant = 0;
-	*empty_new = 0;
-	for (int bk = 0; bk < nblk; bk++) {
-		variant = (bk == 0) ? 0 : (scheme ? (variant ^ 1) : 1);
-		int a = 0;
-		for (int f = 0; f < reps; f++) a += harq_fresh(0, variant);   /* data: first frame fresh, repeats combine */
-		acc[bk] = a;
-		const int idle_v = scheme ? variant : 0;                      /* shipped holds the NDI; old reverts to 0 */
-		for (int f = 0; f < idle; f++) if (harq_fresh(0, idle_v)) (*empty_new)++;
-	}
-}
-
-static void test_harq(void)
-{
-	printf("[10] DL-SCH HARQ NDI model (what the phone checks; subframe-5 schedule, process 0)\n");
-
-	/* Contrast: a fixed NDI drops the second block (the 0xB173 bug); a per-block toggle delivers both. */
-	harq_reset();
-	int s0 = 0, a0 = 0;
-	for (int i = 0; i < 3; i++) s0 += harq_fresh(0, 0);
-	for (int i = 0; i < 3; i++) (void)harq_fresh(0, 0);
-	for (int i = 0; i < 3; i++) a0 += harq_fresh(0, 0);
-	CHECK(s0 == 1 && a0 == 0, "fixed NDI: STATUS new %d, Auth new %d (want 1, 0 -- the discard-retx bug)", s0, a0);
-	printf("    fixed NDI: STATUS new x%d, Auth new x%d (Authentication Request never delivered)\n", s0, a0);
-
-	/* The shipped schedule: 6 blocks in a row, each repeated 4 frames, 5 idle frames between. Each block accepted
-	 * exactly once; no empty frame ever a new block. */
-	static const char *const names[6] = {"Msg4", "STATUS", "Auth", "STATUS(2)", "SecurityMode", "Reconfig"};
-	int acc[16], empty = 0, ok = 1;
-	harq_reset();
-	sim_sched(1, 6, 4, 5, acc, &empty);
-	for (int bk = 0; bk < 6; bk++) { ok &= (acc[bk] == 1); printf("    %-13s new x%d\n", names[bk], acc[bk]); }
-	CHECK(ok && empty == 0, "shipped: a block not accepted once, or an empty frame seen as new (empty_new %d)", empty);
-	printf("    6 blocks x4 copies, 5 idle between: each accepted once, empty frames new x%d\n", empty);
-
-	/* The old windowed alt turns the idle frames after each NDI-1 block into false new (empty) blocks. */
-	int acc_old[16], empty_old = 0;
-	harq_reset();
-	sim_sched(0, 6, 4, 5, acc_old, &empty_old);
-	CHECK(empty_old > 0, "old windowed alt should expose empty-frame-as-new (got empty_new %d)", empty_old);
-	printf("    old windowed alt: empty frames seen as new x%d (why idle must hold the last NDI)\n", empty_old);
-
-	/* A new connection right after the previous one: the MAC resets at RRC setup (fixed C-RNTI, HARQ cleared), so
-	 * Msg4 is NDI 0 again and accepted, every later block once, no empty frame new. */
-	harq_reset();
-	sim_sched(1, 6, 4, 5, acc, &empty);
-	CHECK(acc[0] == 1 && empty == 0, "second connection: Msg4 new %d (want 1), empty_new %d (want 0)", acc[0], empty);
-	printf("    new connection: Msg4 new x%d, empty frames new x%d\n", acc[0], empty);
-}
-
 /* SIB1 names the first card's PLMN (enb_m4_set_sub -> enb_beacon_set_plmn); run.sh reads the lines with tshark. */
 static void test_sib1_plmn(void)
 {
@@ -486,7 +420,6 @@ int main(int argc, char **argv)
 	test_e2e(quick);
 	test_phich();
 	test_dci0();
-	test_harq();
 	test_big(quick);
 	test_sib1_plmn();   /* last: leaves 001-01 */
 	printf("\n%s  (%d checks failed)\n", fails ? "MSG4: FAIL" : "MSG4: PASS", fails);

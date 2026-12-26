@@ -58,6 +58,52 @@ static bool moved;	/* the cell has moved its preambles by 4 blocks: a new valueT
 static unsigned sr_resource = 11, sr_sf = 1;	/* the phone's place for its requests */
 static unsigned long_s;	/* normal: a link of this many seconds, with the timing advance timer */
 
+/* ---- the phone's packets ---- */
+static uint32_t udp_pseudo(const uint8_t *ip, size_t size)	/* RFC 768: both addresses, the protocol, the length */
+{
+	uint32_t sum = 17 + (uint32_t)size;
+	for (int i = 12; i < 20; i += 2) sum += (uint32_t)ip[i] << 8 | ip[i + 1];
+	return sum;
+}
+/* The headers of an IPv4 UDP packet whose payload of size bytes is already at ip + 28; its length. */
+static size_t udp_build(uint8_t *ip, const uint8_t from[4], const uint8_t to[4], unsigned sport, unsigned dport, unsigned id, size_t size)
+{
+	const size_t all = 28 + size;
+	const uint8_t head[28] = {0x45, 0, (uint8_t)(all >> 8), (uint8_t)all, (uint8_t)(id >> 8), (uint8_t)id, 0x40, 0, 64, 17, [20] = (uint8_t)(sport >> 8), (uint8_t)sport,
+				  (uint8_t)(dport >> 8), (uint8_t)dport, (uint8_t)((all - 20) >> 8), (uint8_t)(all - 20)};
+	memcpy(ip, head, sizeof(head)), memcpy(ip + 12, from, 4), memcpy(ip + 16, to, 4);
+	const uint16_t sum = s3_lte_inet_checksum(ip, 20, 0), udp = s3_lte_inet_checksum(ip + 20, all - 20, udp_pseudo(ip, all - 20));
+	ip[10] = (uint8_t)(sum >> 8), ip[11] = (uint8_t)sum, ip[26] = (uint8_t)(udp >> 8), ip[27] = (uint8_t)udp;
+	return all;
+}
+/* A whole UDP packet with both checksums right. */
+static bool udp_ok(const uint8_t *ip, size_t size)
+{
+	return size >= 28 && ip[0] == 0x45 && (size_t)(ip[2] << 8 | ip[3]) == size && ip[9] == 17 && (size_t)(ip[24] << 8 | ip[25]) == size - 20 &&
+	       !s3_lte_inet_checksum(ip, 20, 0) && !s3_lte_inet_checksum(ip + 20, size - 20, udp_pseudo(ip, size - 20));
+}
+
+/* The server behind the core: what it holds for the phone. */
+static const uint8_t server[4] = {192, 0, 2, 1};
+static struct { uint8_t ip[800]; size_t size; } line[8];
+static unsigned put, taken;
+/* A UDP packet of the phone comes back in one of size bytes. */
+static void server_echo(const uint8_t *ip, size_t size, size_t back)
+{
+	if (!udp_ok(ip, size) || put - taken >= ARRAY_SIZE(line)) return;
+	uint8_t *to = line[put % 8].ip;
+	memset(to, 0, sizeof(line->ip));
+	memcpy(to + 28, ip + 28, size - 28);
+	line[put++ % 8].size = udp_build(to, server, ip + 12, 7, (unsigned)ip[20] << 8 | ip[21], 1, back - 28);
+}
+static size_t server_next(uint8_t *ip)
+{
+	if (taken == put) return 0;
+	const unsigned k = taken++ % 8;
+	memcpy(ip, line[k].ip, line[k].size);
+	return line[k].size;
+}
+
 /* ---- time ---- */
 static double now = 50e6, origin, t_start;
 static double sf_start(long n) { return origin + n * (double)MS * (1.0 + cfg.ppb * 1e-9); }

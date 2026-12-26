@@ -12,7 +12,7 @@ set(search ../../cell_scan/main)
 idf_component_register(SRCS "app_main.c" "../../lab_shell.c" ${search}/scan.c ${search}/sib1.c ${search}/pss.c ${search}/sss.c ${search}/nr.c ${search}/nr_scan.c ${search}/synth.c ${sim} ${bench}
                        INCLUDE_DIRS "." "../.." "${search}"
                        REQUIRES nr nr_l3 nr_ue amr lte20 lte_sec esp_sdr sdr_os lte_phy board_xtal esp_timer)
-target_include_directories(${COMPONENT_LIB} PRIVATE ${repo}/components/common/lte_phy ${repo}/third_party/srsran/include ${uicc}/include ${uicc}/src/softsim)
+target_include_directories(${COMPONENT_LIB} PRIVATE ${repo}/components/common/lte_phy ${uicc}/include ${uicc}/src/softsim)
 target_compile_definitions(${COMPONENT_LIB} PRIVATE CONFIG_USE_SYSTEM_HEAP)
 # nr_l3, linked after this, wants it.
 if(CONFIG_NR_PHONE_ALLOW_TX)
@@ -26,13 +26,5 @@ if(bench)
   target_compile_definitions(${COMPONENT_LIB} PRIVATE NR_BENCH=1)
 endif()
 
-# The build stamp (apps/build_stamp.cmake): <build dir>/build_stamp/build_stamp.h, given to app_main.c.
-set(stamp_h ${CMAKE_BINARY_DIR}/build_stamp/build_stamp.h)
-add_custom_target(lte_build_stamp
-  COMMAND ${CMAKE_COMMAND} -DSRC_DIR=${repo} -DOUT=${stamp_h}
-          -P ${repo}/apps/build_stamp.cmake
-  BYPRODUCTS ${stamp_h}
-  COMMENT "Refreshing the build stamp")
-add_dependencies(${COMPONENT_LIB} lte_build_stamp)
-set_source_files_properties(app_main.c PROPERTIES COMPILE_OPTIONS "-include;${stamp_h}"
-                                                  OBJECT_DEPENDS ${stamp_h})
+set(stamped app_main.c)
+include(${repo}/apps/build_stamp.cmake)

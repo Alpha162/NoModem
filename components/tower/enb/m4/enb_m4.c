@@ -36,10 +36,6 @@
 			       * peak among the other 28 is an image or a neighbour's preamble, and then nobody is answered */
 #define M4_FIND_MIN  10.0f
 #define M4_THRESHOLD 40.0f    /* the noise-only metric reaches ~30 (late windows); a modem's preambles are 1e3..1e5 */
-#ifndef M4_PRACH_LOG
-#define M4_PRACH_LOG 0        /* lab (TOWER_DEFS, any value but 0): each uplink block's MAC subheaders, the detect task's
-			       * time per kind of capture, who has the cores; only prints, the answers are the same */
-#endif
 #define M4_TC_RNTI   0x0100U  /* every RAR entry's: one stored Msg4 DCI */
 #define M4_MSG3_RB   4        /* Msg3 on PRBs 4..6, MCS 0 (TBS 56) */
 #define M4_MSG3_NPRB 3
@@ -88,10 +84,6 @@ static struct {
 	sdr_atomic_t busy;        /* the detection task owns det.y */
 	uint32_t now;             /* the subframe after the latest burst (gap) */
 	uint32_t frame, captures, skipped, late, front_max, peak;
-#if M4_PRACH_LOG
-	uint32_t work_us[4], work_n[4], work_max[4];   /* the detect task's time per capture kind (core 0) */
-	uint32_t gap_us[3];       /* a block's capture, latest after its subframe's start: back, downlink on, front end done */
-#endif
 	sdr_atomic_t msg3_frame;  /* capture subframe 6 of this frame (a Msg3 is due), or -1 */
 	sdr_atomic_t late_frame;  /* ... subframe 2 of this frame: the Msg3 again, 16 ms on (the S3 phone sends only that), or -1 */
 	bool third;               /* the capture in det.y is that one */
@@ -360,13 +352,7 @@ static unsigned gap(void *user, uint32_t sf, uint32_t next, uint64_t t_sf)
 	const int rc = esp_sdr_rx_capture_at(ESP_SDR_RATE_16MSPS, whole ? ESP_SDR_SAMPLES_MAX : M4_WORDS, &burst,
 					     late ? t - sdr_us_to_cycles(M4_LATE_LEAD_US) : t_sf + sdr_us_to_cycles(M4_LEAD_US),
 					     2000, &t0);
-#if M4_PRACH_LOG
-	const uint32_t g0 = (uint32_t)((sdr_cycles64() - t_sf) / SDR_CYCLES_PER_US);
-#endif
 	(void)esp_sdr_tx_loop_begin_on(ESP_SDR_RATE_40MSPS, g.dl_mhz);
-#if M4_PRACH_LOG
-	const uint32_t g1 = (uint32_t)((sdr_cycles64() - t_sf) / SDR_CYCLES_PER_US);
-#endif
 	enb_stream_gap_release();   /* the next burst's banks 1 and 2 meanwhile: the turns are done */
 	if (rc != 0) {
 		sdr_atomic_set(&g.busy, 0);
@@ -401,12 +387,6 @@ static unsigned gap(void *user, uint32_t sf, uint32_t next, uint64_t t_sf)
 			      : enb_pusch_front(pc, burst.words, (int)burst.count, sf_start, (struct enb_pusch_iq *)g.det.y)) == 0) {
 		g.frame = frame;
 		g.peak = pk;
-#if M4_PRACH_LOG
-		if (kind == M4_SETUP) {
-			const uint32_t v[3] = {g0, g1, (uint32_t)((sdr_cycles64() - t_sf) / SDR_CYCLES_PER_US)};
-			for (int i = 0; i < 3; i++) if (v[i] > g.gap_us[i]) g.gap_us[i] = v[i];
-		}
-#endif
 		g.kind = kind;
 		g.third = late;
 		sdr_sem_give(&g_found);
@@ -454,36 +434,6 @@ static void send_msg4(const uint8_t identity[6])
 /* Returns whether det.c/det.y are still the detect task's.
  * A decoded uplink block of the connected UE: through the connection (subscriber choice, authentication, attach,
  * user plane), and another grant when its BSR says more is waiting. Neither the block nor its NAS is logged. */
-#if M4_PRACH_LOG
-/* Lab: an uplink block's MAC subheaders and, per SDU, its two RLC header bytes (no payload): "lcid:size hh hh". */
-static void ul_log(const uint8_t *p, int len, int rc)
-{
-	static const uint8_t ce[6] = {1, 2, 1, 1, 3, 0};   /* LCID 26..31: PHR, C-RNTI, BSRs, padding */
-	char line[120];
-	uint8_t lcid[8];
-	int size[8], n = 0, i = 0, o = 0;
-	for (bool e = true; e && i < len && n < 8; n++) {
-		e = p[i] & 0x20U;
-		lcid[n] = p[i++] & 0x1fU;
-		size[n] = lcid[n] >= 26U ? ce[lcid[n] - 26U] : -1;
-		if (e && lcid[n] < 26U && i + 1 < len) {
-			size[n] = p[i] & 0x7f;
-			if (p[i++] & 0x80U && i < len) size[n] = size[n] << 8 | p[i++];
-		}
-	}
-	for (int k = 0; k < n && i < len && o < (int)sizeof(line) - 24; i += size[k++]) {
-		if (size[k] < 0) size[k] = len - i;
-		o += snprintf(line + o, sizeof(line) - (size_t)o, " %u:%d", lcid[k], size[k]);
-		if (size[k] >= 1 && (lcid[k] < 26U || size[k] == 1))   /* RLC header, or the one-byte BSR / PHR */
-			o += snprintf(line + o, sizeof(line) - (size_t)o, " %02x%02x", p[i],
-				      lcid[k] < 26U && size[k] > 1 && i + 1 < len ? p[i + 1] : 0);
-	}
-	line[o] = 0;
-	sdr_console_printf("ul:%s, rc %d, link state %u\n", line, rc, g_link.state);
-}
-#else
-#define ul_log(p, len, rc) ((void)0)
-#endif
 
 /* The connection's grant and next blocks. Called before the detect task gives det.c/det.y back. */
 static void pump(void)
@@ -538,7 +488,6 @@ static bool uplink(const uint8_t *pdu, int len)
 		pump();   /* the downlink's turn first: in a burst of the UE's, grant after grant, its answers would wait */
 		schedule_grant(g.det.y, 0);
 	}
-	ul_log(pdu, len, g.conn.ul_rc);
 	if (ev == TOWER_CONN_BADMSG)   /* say why we hang up: the outer header and inner type, no identity */
 		sdr_console_printf("auth: unexpected NAS, header 0x%02x inner 0x%02x 0x%02x, %u bytes -- release (%lu), frame %lu\n",
 				   g.conn.bad_hdr, g.conn.bad_m0, g.conn.bad_m1, g.conn.bad_len, (unsigned long)++count[ev],
@@ -551,31 +500,6 @@ static bool uplink(const uint8_t *pdu, int len)
 		sdr_console_printf("%s (%lu), frame %lu\n", what[ev], (unsigned long)++count[ev], (unsigned long)frame);
 	return ours;
 }
-
-#if M4_PRACH_LOG && configGENERATE_RUN_TIME_STATS   /* lab, with the build's sdkconfig: who has the cores */
-static void cpu_report(void)
-{
-	static TaskStatus_t st[20];
-	static uint32_t was[48], was_total;
-	uint32_t total = 0;
-	sdr_console_printf("gap: capture back %lu us after the subframe's start, downlink on %lu, front end done %lu (latest)\n",
-			   (unsigned long)g.gap_us[0], (unsigned long)g.gap_us[1], (unsigned long)g.gap_us[2]);
-	memset(g.gap_us, 0, sizeof(g.gap_us));
-	const unsigned n = uxTaskGetSystemState(st, 20, &total);
-	const uint32_t dt = total - was_total;
-	was_total = total;
-	for (unsigned i = 0; i < n; i++) {
-		const unsigned id = st[i].xTaskNumber % 48U;
-		const uint32_t d = st[i].ulRunTimeCounter - was[id];
-		was[id] = st[i].ulRunTimeCounter;
-		if (dt >= 1000U && d / (dt / 1000U) >= 10U)
-			sdr_console_printf("cpu: %s %lu.%lu %% of %lu ms\n", st[i].pcTaskName, (unsigned long)(d / (dt / 1000U) / 10U),
-					   (unsigned long)(d / (dt / 1000U) % 10U), (unsigned long)(dt / 1000U));
-	}
-}
-#else
-#define cpu_report() ((void)0)
-#endif
 
 /* Core 0, at the PBCH builder's priority (round robin with it): a Msg3 decode and its Msg4 must be on air within the
  * UE's contention resolution timer. Correlate and report. */
@@ -605,35 +529,8 @@ static void detect_task(void *arg)
 				   (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
 				   (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
 	}
-#if M4_PRACH_LOG
-	uint32_t w0 = 0;
-	unsigned wk = 0;
-#endif
 	for (;;) {
-#if M4_PRACH_LOG   /* the work since the last capture, by its kind; a line every 500 SR captures */
-		if (w0) {
-			const uint32_t us = (sdr_cycles32() - w0) / SDR_CYCLES_PER_US;
-			g.work_us[wk] += us;
-			if (us > g.work_max[wk]) g.work_max[wk] = us;
-			if (++g.work_n[wk] % 500U == 0U && wk == M4_SR) cpu_report();
-			if (g.work_n[wk] % 500U == 0U && wk == M4_SR)
-				sdr_console_printf("cpu0: detect work us mean/max (n): prach %lu/%lu (%lu) msg3 %lu/%lu (%lu) sr %lu/%lu (%lu) "
-						   "setup %lu/%lu (%lu)\n",
-						   (unsigned long)(g.work_us[0] / (g.work_n[0] ? g.work_n[0] : 1U)), (unsigned long)g.work_max[0],
-						   (unsigned long)g.work_n[0],
-						   (unsigned long)(g.work_us[1] / (g.work_n[1] ? g.work_n[1] : 1U)), (unsigned long)g.work_max[1],
-						   (unsigned long)g.work_n[1],
-						   (unsigned long)(g.work_us[2] / (g.work_n[2] ? g.work_n[2] : 1U)), (unsigned long)g.work_max[2],
-						   (unsigned long)g.work_n[2],
-						   (unsigned long)(g.work_us[3] / (g.work_n[3] ? g.work_n[3] : 1U)), (unsigned long)g.work_max[3],
-						   (unsigned long)g.work_n[3]);
-		}
-#endif
 		sdr_sem_take(&g_found);
-#if M4_PRACH_LOG
-		w0 = sdr_cycles32() | 1U;
-		wk = (unsigned)g.kind & 3U;
-#endif
 		if (g.kind == M4_NEXT) {
 			pump();
 			sdr_atomic_set(&g.busy, 0);

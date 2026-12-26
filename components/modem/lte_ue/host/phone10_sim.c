@@ -247,26 +247,12 @@ static unsigned after_answers;	/* attack probe: answers on a link that began aft
  * of data_size bytes (the 10 MHz phone's RLC holds 512). The link's time from its address to the last one is its rate. */
 enum { data_size = 458, data_window = 4, data_again = 5000 };
 static unsigned data;
-static const uint8_t server[4] = {192, 0, 2, 1};
-static struct { uint8_t ip[data_size]; size_t size; } line[8];
-static unsigned put, taken;
 bool tower_host_on(void) { return data != 0; }
-void tower_host_up(const uint8_t *ip, size_t size)
-{
-	struct s3_lte_udp u;
-	if (s3_lte_udp_parse(ip, size, &u) != 0 || put - taken >= ARRAY_SIZE(line)) return;
-	memset(line[put % 8].ip, 0, sizeof(line->ip));
-	memcpy(line[put % 8].ip + 28, u.payload, u.size);
-	line[put % 8].size = (size_t)s3_lte_udp_build(server, net.ue_ip, 7, u.sport, 1, data_size - 28, line[put % 8].ip, sizeof(line->ip));
-	put++;
-}
+void tower_host_up(const uint8_t *ip, size_t size) { server_echo(ip, size, data_size); }
 size_t tower_host_down(const uint8_t ue[4], uint8_t *ip, size_t capacity)
 {
 	(void)ue;
-	if (taken == put || capacity < data_size) return 0;
-	const unsigned k = taken++ % 8;
-	memcpy(ip, line[k].ip, line[k].size);
-	return line[k].size;
+	return capacity < data_size ? 0 : server_next(ip);
 }
 static void hold_up(void *arg, const uint8_t ip[4], const uint8_t dns[4])
 {
@@ -289,7 +275,7 @@ static size_t hold_ul(void *arg, uint8_t *b, size_t cap)
 		sent++;
 		ping_at = now;
 		memset(b + 28, (int)sent, 30);
-		return (size_t)s3_lte_udp_build(net.ue_ip, server, 50000, 7, (uint16_t)(sent + 256 * ups), 30, b, cap);
+		return udp_build(b, net.ue_ip, server, 50000, 7, sent + 256 * ups, 30);
 	}
 	if (sent > answers ? now - ping_at < 2e3 * MS : sent == pings && !cfg.release && rel_state < 0) return 0;	/* one at a time, 2 s for the answer */
 	if (long_s && sent && now - ping_at < 500.0 * MS) return 0;

@@ -6,7 +6,7 @@ here=$(cd "$(dirname "$0")" && pwd); repo=$(cd "$here/../../../.." && pwd); phy=
 S=$1/srsRAN_4G B=$1/b o=${TMPDIR:-/tmp}/nr_gnb_host; mkdir -p "$o"; printf '#ifndef DRAM_ATTR\n#define DRAM_ATTR\n#endif\n' > "$o/esp_attr.h"
 printf '#include <stddef.h>\nvoid esp_fill_random(void *, size_t);\n' > "$o/esp_random.h"
 inc="-include $repo/components/common/sdr_os/include/sdr_builtins.h -I$enb/host/stub -I$enb/host -I$phy -I$phy/include -I$nr -I$nr/include -I$here/.. -I$enb/m4
- -I$repo/components/common/esp_sdr/include -I$repo/components/common/sdr_os/include -I$repo/third_party/srsran/include -I$o -I$repo/components/common/nr_l3/include -I$repo/components/modem/lte_ue"
+ -I$repo/components/common/esp_sdr/include -I$repo/components/common/sdr_os/include -I$o -I$repo/components/common/nr_l3/include -I$repo/components/modem/lte_ue"
 own="$here/air.c $here/../nr_gnb_dl.c $here/../nr_gnb_ul.c $here/../nr_gnb_sib1.c"
 obj="$o/air.o $o/nr_gnb_dl.o $o/nr_gnb_ul.o $o/nr_gnb_sib1.o"
 src="$enb/m4/enb_prach.c $nr/host/ul_stubs.c $nr/nr_dl.c $nr/nr_front.c $repo/components/common/nr_l3/nr_rrc.c $nr/nr_code.c $nr/nr_ul.c $nr/nr_frame.c $phy/dl_rar.c"

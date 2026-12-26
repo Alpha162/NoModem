@@ -18,15 +18,7 @@
 #include <esp_sdr/dl_decode.h>
 #include <esp_sdr/msg3_real.h>
 
-#include "srsran/phy/fec/crc.h"
-#include "srsran/phy/fec/cbsegm.h"
-#include "srsran/phy/fec/turbo/turbocoder.h"
-#include "srsran/phy/fec/turbo/tc_interl.h"
-#include "srsran/phy/fec/turbo/rm_turbo.h"
-#include "srsran/phy/phch/ra.h"
-#include "srsran/phy/common/sequence.h"
-#include "srsran/phy/common/zc_sequence.h"
-#include "srsran/phy/utils/bit.h"
+#include "srsran.h"
 
 #include "lte_phy_internal.h"
 

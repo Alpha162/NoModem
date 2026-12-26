@@ -3,11 +3,7 @@
 # NR_PHONE_REAL=<header>, with NR_PHONE_LAB=1: the build for a real card (main/app_main.c, `try`). The header, outside the repository, holds
 # #define S3_LTE_NAS_IMEISV "<14 digits of the IMEI, 2 of the software version>"; it goes in front of every C file. New build folder each time.
 cmake_minimum_required(VERSION 3.22)
-
-# Everything is vendored: no component manager, no network at configure time.
-set(ENV{IDF_COMPONENT_MANAGER} 0)
-set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../../components/common" "${CMAKE_CURRENT_LIST_DIR}/../../components/modem")
-set(SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_LIST_DIR}/../../components/modem/lte_netif/sdkconfig.lte" "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.defaults")
+set(side modem)
 if("$ENV{NR_PHONE_LAB}" STREQUAL "1")
   list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.lab")
   if("$ENV{NR_PHONE_VOICE}" STREQUAL "1")
@@ -15,8 +11,7 @@ if("$ENV{NR_PHONE_LAB}" STREQUAL "1")
   endif()
 endif()
 
-include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-idf_build_set_property(MINIMAL_BUILD ON)
+include(${CMAKE_CURRENT_LIST_DIR}/../project.cmake)
 if(NOT "$ENV{NR_PHONE_REAL}" STREQUAL "")
   if(NOT EXISTS "$ENV{NR_PHONE_REAL}" OR NOT "$ENV{NR_PHONE_LAB}" STREQUAL "1")
     message(FATAL_ERROR "NR_PHONE_REAL: no such header, or NR_PHONE_LAB=1 missing")

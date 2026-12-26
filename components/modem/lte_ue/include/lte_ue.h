@@ -79,10 +79,7 @@ struct lte_ue_config {
 /* A crystal setting of 0 is auto: the value apps/cell_scan measured and stored on the board (components/common/board_xtal);
  * lte_ue_board_xtal_ppb() gives it, or fallback when none is stored. */
 #if CONFIG_LTE_BOARD_XTAL_PPB == 0
-#define LTE_UE_XTAL_AUTO 1
 int32_t lte_ue_board_xtal_ppb(int32_t fallback);
-#endif
-#if CONFIG_LTE_BOARD_XTAL_PPB == 0
 #define LTE_UE_XTAL_PPB lte_ue_board_xtal_ppb(0)
 #else
 #define LTE_UE_XTAL_PPB CONFIG_LTE_BOARD_XTAL_PPB

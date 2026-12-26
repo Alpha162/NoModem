@@ -11,7 +11,7 @@
 
 #include "sdr_os.h"
 
-#include "srsran/phy/common/sequence.h"
+#include "srsran.h"
 
 #include "lte20_priv.h"
 #include "lte_phy_internal.h"

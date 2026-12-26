@@ -12,10 +12,6 @@
 #include <stdint.h>
 #include <esp_sdr/esp_sdr.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 /* Allocate the PHY's working blocks once (27 KB arena, Msg3 stream state); call before the first radio command.
  * 0, or -ENOMEM. */
 int lte_phy_mem_init(void);
@@ -116,9 +112,5 @@ struct lte_prach_fixture {
  * words left out after banks 0 and 1. 0, -EINVAL or -ENOSPC. */
 int lte_stage_waveform(const uint32_t *const chunks[3], const size_t counts[3], float offset_hz,
 		       const size_t skips[2], size_t output_counts[3]);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* ESP_SDR_MSG3_REAL_H_ */

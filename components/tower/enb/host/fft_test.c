@@ -32,11 +32,10 @@ static double noise(void)
 }
 
 #ifdef PIE_S
-static void call(const char *kernel, void *x, int a, int b, int c, struct pie_emu_stats *st)
+static void call(const char *kernel, void *x, int a, int b, int c)
 {
 	pie_emu_more[0] = (uint32_t)a, pie_emu_more[1] = (uint32_t)b, pie_emu_more[2] = (uint32_t)c;
-	memset(st, 0, sizeof(*st));
-	pie_emu_call(kernel, (uint32_t)(uintptr_t)x, st);
+	pie_emu_call(kernel, (uint32_t)(uintptr_t)x);
 }
 #endif
 
@@ -61,7 +60,6 @@ static void measure(int n, double rms, double err[2])
 		if (n == 256) fft_sc16(out, n, fft_table);
 		else (n == 1024 ? fft1024_rev_sc16 : fft2048_rev_sc16)(out);
 #ifdef PIE_S
-		static struct pie_emu_stats st;
 		static int16_t chip[2 * most + 24] __attribute__((aligned(16))), model[2 * most] __attribute__((aligned(16)));
 		const bool two = n == 2048;	/* its own stage; the rest is 1024 points twice */
 		memcpy(chip, in, 4 * (size_t)n), memcpy(model, two ? in : out, 4 * (size_t)n);
@@ -70,16 +68,15 @@ static void measure(int n, double rms, double err[2])
 		int peak = 0, down = 0;
 		for (int i = 0; i < 2 * n; i++) if (abs(in[i]) > peak) peak = abs(in[i]);
 		fft_peak(in, n / 8, ends[0]);
-		call("fft_peak", in, n / 8, (int)(uintptr_t)ends[1], 0, &st);
+		call("fft_peak", in, n / 8, (int)(uintptr_t)ends[1], 0);
 		if (memcmp(ends[0], ends[1], 32)) printf("FAIL: fft_peak differs from its model\n"), exit(1);
 		if (n > 256) down = peak > 23170 ? 2 : peak > 11585;
-		if (down) call("fft_scale", chip, n / 4, 1 << (15 - down), 15, &st);
+		if (down) call("fft_scale", chip, n / 4, 1 << (15 - down), 15);
 		if (two && down) fft_scale(model, n / 4, 1 << (15 - down), 15);
-		if (two) fft_halves(model, 256), call("fft_halves", chip, 256, 0, 0, &st);
-		else call("fft_sc16", chip, n, (int)(uintptr_t)fft_table, 0, &st);
-		if (!two && down) call("fft_scale", chip, n / 4, 1 << down, 0, &st);
+		if (two) fft_halves(model, 256), call("fft_halves", chip, 256, 0, 0);
+		else call("fft_sc16", chip, n, (int)(uintptr_t)fft_table, 0);
+		if (!two && down) call("fft_scale", chip, n / 4, 1 << down, 0);
 		if (memcmp(chip, model, 4 * (size_t)n)) printf("FAIL: the kernel differs from its model, %d points\n", n), exit(1);
-		if (!t) printf("  %d points: %llu cycles, %llu of them waiting\n", n, (unsigned long long)st.cycles, (unsigned long long)st.stalls);
 #endif
 		for (int k = 1; k <= n / 4; k++)
 			for (int side = 0; side < 2; side++) {
@@ -109,10 +106,7 @@ int main(void)
 	static int16_t a[1216] __attribute__((aligned(16)));
 	for (int i = 0; i < 1024; i++) in[2 * rev(i, 1024)] = (int16_t)i, in[2 * rev(i, 1024) + 1] = (int16_t)-i;
 #ifdef PIE_S
-	struct pie_emu_stats st = {0};
-	pie_emu_more[0] = (uint32_t)(uintptr_t)a, pie_emu_more[1] = 19, pie_emu_more[2] = (uint32_t)(uintptr_t)fft_rev5;
-	pie_emu_call("fft1024_tones", (uint32_t)(uintptr_t)in, &st);
-	printf("  608 tones: %llu cycles\n", (unsigned long long)st.cycles);
+	call("fft1024_tones", in, (int)(uintptr_t)a, 19, (int)(uintptr_t)fft_rev5);
 #else
 	fft1024_tones(in, a, 19, fft_rev5);
 #endif
@@ -121,19 +115,14 @@ int main(void)
 	static int16_t m[1032] __attribute__((aligned(16))), b[1032] __attribute__((aligned(16))), c[1032] __attribute__((aligned(16)));
 	for (int i = 0; i < 1032; i++) m[i] = b[i] = (int16_t)(rand() % 22000 - 11000), c[i] = (int16_t)(rand() % 22000 - 11000);
 	fft_product(m, c, 128, 14);
-	memset(&st, 0, sizeof(st));
-	pie_emu_more[0] = (uint32_t)(uintptr_t)c, pie_emu_more[1] = 128, pie_emu_more[2] = 14;
-	pie_emu_call("fft_product", (uint32_t)(uintptr_t)b, &st);
+	call("fft_product", b, (int)(uintptr_t)c, 128, 14);
 	wrong += memcmp(m, b, sizeof(m[0]) * 1024) != 0;
-	printf("  product of 512: %llu cycles, %s\n", (unsigned long long)st.cycles, wrong ? "FAIL" : "as the model");
+	printf("  product of 512: %s\n", wrong ? "FAIL" : "as the model");
 #endif
 	for (int bits = 8; bits <= 10; bits += 2) {
 		for (int i = 0; i < 1 << bits; i++) out[2 * rev(i, 1 << bits)] = (int16_t)i, out[2 * rev(i, 1 << bits) + 1] = (int16_t)-i;
 #ifdef PIE_S
-		memset(&st, 0, sizeof(st));
-		pie_emu_more[0] = 1U << bits, pie_emu_more[1] = (uint32_t)bits;
-		pie_emu_call("fft_order", (uint32_t)(uintptr_t)out, &st);
-		printf("  %d in order: %llu cycles\n", 1 << bits, (unsigned long long)st.cycles);
+		call("fft_order", out, 1 << bits, bits, 0);
 #else
 		fft_order(out, 1 << bits, bits);
 #endif

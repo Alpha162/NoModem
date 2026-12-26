@@ -4,7 +4,7 @@
 /* Primes (srsRAN's primes.c) */
 #include <stdint.h>
 
-#include "srsran/phy/utils/primes.h"
+#include "srsran.h"
 
 #define NOF_PRIME_NUMBERS 463
 

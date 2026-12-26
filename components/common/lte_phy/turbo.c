@@ -4,7 +4,7 @@
 #include <errno.h>
 #include <string.h>
 
-#include "srsran/phy/fec/cbsegm.h"
+#include "srsran.h"
 #include "lte_phy_internal.h"
 #include "turbo.h"
 

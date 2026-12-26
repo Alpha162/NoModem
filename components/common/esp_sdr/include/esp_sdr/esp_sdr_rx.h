@@ -12,10 +12,6 @@
 
 #include <esp_sdr/esp_sdr.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 /** Gain index that selects the hardware AGC. */
 #define ESP_SDR_RX_GAIN_AUTO (-1)
 
@@ -124,9 +120,5 @@ static inline int16_t esp_sdr_rx_q(uint32_t word)
 {
 	return (int16_t)((int32_t)(word << 22) >> 22);
 }
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* ESP_SDR_ESP_SDR_RX_H_ */

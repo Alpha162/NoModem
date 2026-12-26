@@ -14,7 +14,7 @@ for t in refine loud; do
 # shellcheck disable=SC2086
 ${CC:-cc} -O2 -w -D_GNU_SOURCE '-Dheap_caps_aligned_alloc(to,n,caps)=aligned_alloc(to,n)' -I"$out/inc" -I"$enb/stub" \
  -I"$modem/lte20" -I"$modem/lte20/include" -I"$common/lte_phy" -I"$common/lte_phy/include" -I"$common/esp_sdr/include" -I"$common/sdr_os/include" \
- -I"$here/../../../../third_party/srsran/include" "$here/lte20_${t}_test.c" "$modem/lte20/lte20_front.c" "$common/lte_phy/dft_pruned.c" "$enb/host_stubs.c" -ffunction-sections \
+ "$here/lte20_${t}_test.c" "$modem/lte20/lte20_front.c" "$common/lte_phy/dft_pruned.c" "$enb/host_stubs.c" -ffunction-sections \
  -Wl,--gc-sections,--unresolved-symbols=ignore-all,-z,muldefs -lm -o "$out/lte20_${t}_test"
 "$out/lte20_${t}_test"
 done

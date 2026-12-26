@@ -12,9 +12,7 @@
 
 #include "cell_regs.h"
 #include "esp_sdr/dl_decode.h"
-#include "srsran/phy/common/sequence.h"
-#include "srsran/phy/fec/cbsegm.h"
-#include "srsran/phy/fec/turbo/rm_turbo.h"
+#include "srsran.h"
 
 #ifndef M_SQRT1_2
 #define M_SQRT1_2 0.70710678118654752440

@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "srsran/phy/fec/crc.h"
+#include "srsran.h"
 
 #include "nr_code.h"
 #include "nr_bg2.h"

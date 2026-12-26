@@ -3,8 +3,7 @@
 #include <math.h>
 #include <string.h>
 
-#include "srsran/phy/common/sequence.h"
-#include "srsran/phy/fec/crc.h"
+#include "srsran.h"
 
 #include <esp_sdr/esp_sdr.h>
 

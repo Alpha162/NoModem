@@ -89,17 +89,6 @@ static void pc(const uint8_t *ip, size_t n)
 }
 
 static const uint8_t tower[4] = {10, 45, 0, 1}, me[4] = {10, 45, 0, 2};
-static size_t make_dns(uint8_t *ip, const char *labels)
-{
-	uint8_t q[80] = {0, 53 >> 8, 0, 53, 0, 0, 0, 0, /* DNS */ 0x12, 0x34, 1, 0, 0, 1};
-	const size_t name = strlen(labels) + 1;
-	memcpy(q + 20, labels, name);
-	q[20 + name + 1] = 1;
-	q[20 + name + 3] = 1;
-	q[0] = 0xc3;
-	q[5] = (uint8_t)(20 + name + 4);
-	return make_ip(ip, 17, me, tower, q, 20 + name + 4, 20 + name + 4);
-}
 
 /* A download as the cell's own loop runs it, a block a frame, against a phone whose STATUS names every missing piece, as
  * a commercial one does (the S3 phone's names few). percent of the blocks are lost; deaf: the phone never has the first
@@ -173,9 +162,9 @@ int main(void)
 	check(got_size == 0 && passed(ip, n), "a ping to the internet goes to the PC");
 	up(ip, make_ping(ip, me, tower, 56));
 	check(got_size && got[20] == 0 && passed(NULL, 0), "a ping to the cell is answered by the cell");
-	up(ip, make_dns(ip, "\5tower\3lab"));
+	up(ip, make_dns(ip, "\5tower\3lab", 77));
 	check(got_size && got[9] == 17 && passed(NULL, 0), "DNS: the cell's own name is answered by the cell");
-	n = make_dns(ip, "\7example\3com");
+	n = make_dns(ip, "\7example\3com", 78);
 	up(ip, n);
 	check(got_size == 0 && passed(ip, n), "DNS: another name goes to the PC");
 	up(ip, make_ip(ip, 6, me, other, syn, 20, 20));

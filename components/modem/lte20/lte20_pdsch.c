@@ -9,8 +9,7 @@
 
 #include "sdr_os.h"
 
-#include "srsran/phy/common/sequence.h"
-#include "srsran/phy/fec/cbsegm.h"
+#include "srsran.h"
 
 #include "lte_phy_internal.h"
 #include "rm_dematch.h"

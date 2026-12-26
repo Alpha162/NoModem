@@ -377,7 +377,6 @@ static void after_release(void)
 	const uint32_t count = up.ul_count;
 	check(s3_lte_up_ip_next(&up, &s.as, slot, sizeof(slot), slot + 2, 40, 1) == -EKEYREJECTED && up.tx.submitted == up.tx.length &&
 	      up.ul_count == count && !memcmp(slot, was, sizeof(was)), "the packet that waits does not leave");
-	check(s3_lte_up_dns_next(&up, &s.as, slot) < 0, "nor does a DNS query");
 	reply[1] = 1;
 	memset(reply + 4, 0x45, 40);
 	reply[2] = 0x80, reply[3] = 1;

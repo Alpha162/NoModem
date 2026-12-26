@@ -5,7 +5,7 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd); c=$(cd "$here/../../.." && pwd); phy=$c/common/lte_phy; nr=$c/common/nr; enb=$c/tower/enb; gnb=$c/tower/nr
 o=${TMPDIR:-/tmp}/nr_link; mkdir -p "$o"; printf '#ifndef DRAM_ATTR\n#define DRAM_ATTR\n#endif\n' > "$o/esp_attr.h"
 inc="-include $c/common/sdr_os/include/sdr_builtins.h -I$enb/host/stub -I$enb/host -I$phy -I$phy/include -I$nr -I$nr/include -I$gnb -I$enb/m4 -I$c/common/nr_l3/include -I$here/../include -I$here/../../phy10
- -I$c/common/esp_sdr/include -I$c/common/sdr_os/include -I$c/../third_party/srsran/include -I$o -I$c/modem/lte_ue"
+ -I$c/common/esp_sdr/include -I$c/common/sdr_os/include -I$o -I$c/modem/lte_ue"
 src="$here/link_test.c $here/../nr_camp.c $here/../../phy10/prach_gen.c $o/air.o $gnb/nr_gnb_dl.c $gnb/nr_gnb_ul.c $gnb/nr_gnb_sib1.c $enb/m4/enb_prach.c $nr/host/ul_stubs.c"
 for f in nr_dl nr_front nr_frame nr_code nr_ul; do src="$src $nr/$f.c"; done
 for f in sequence crc zc_sequence dft_pruned vecstub; do src="$src $phy/$f.c"; done

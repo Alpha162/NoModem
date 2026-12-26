@@ -389,31 +389,20 @@ static void tcp_in(struct end *e, const uint8_t *ip, size_t size)
 }
 
 /* The server: UDP comes back from it, 700 bytes larger; TCP: the page once the request is whole. */
-static const uint8_t server[4] = {192, 0, 2, 1};
-static struct { uint8_t ip[800]; size_t size; } line[8];
-static unsigned put, taken;
 bool tower_host_on(void) { return app.kind >= UDP; }
 void tower_host_up(const uint8_t *ip, size_t size)
 {
-	struct s3_lte_udp u;
 	if (ip[9] == 6) {
 		tcp_in(&srv, ip, size);
 		if (srv.seen == request) srv.all = page;
-	} else if (s3_lte_udp_parse(ip, size, &u) == 0 && put - taken < ARRAY_SIZE(line)) {
-		const size_t more = app.kind == UDP ? 700 : 0;
-		memset(line[put % 8].ip, 0, sizeof(line->ip));
-		memcpy(line[put % 8].ip + 28, u.payload, u.size);
-		line[put % 8].size = (size_t)s3_lte_udp_build(server, net.ue_ip, 7, u.sport, 1, u.size + more, line[put % 8].ip, sizeof(line->ip));
-		put++;
+	} else {
+		server_echo(ip, size, size + (app.kind == UDP ? 700 : 0));
 	}
 }
 size_t tower_host_down(const uint8_t ue[4], uint8_t *ip, size_t capacity)
 {
 	if (app.kind == TCP) return tcp_out(&srv, ip, MIN(segment, capacity - 40), window, server, ue);
-	if (taken == put) return 0;
-	const unsigned k = taken++ % 8;
-	memcpy(ip, line[k].ip, line[k].size);
-	return line[k].size;
+	return server_next(ip);
 }
 
 static void hold_up(void *arg, const uint8_t ip[4], const uint8_t dns[4])
@@ -437,11 +426,13 @@ static size_t hold_ul(void *arg, uint8_t *b, size_t cap)
 	app.at = now;
 	app.sent++;
 	if (app.kind <= DNS10) {
-		const int n = s3_lte_dns_query((uint16_t)(0x4c54 + app.sent), "example.com", S3_LTE_DNS_TYPE_A, b + 28, cap - 28);
-		return (size_t)s3_lte_udp_build(net.ue_ip, net.ip, 50000, S3_LTE_DNS_PORT, (uint16_t)(7919 * app.sent), (size_t)n, b, cap);
+		static const uint8_t query[] = {0x4c, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 7, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 3, 'c', 'o', 'm', 0, 0, 1, 0, 1};
+		memcpy(b + 28, query, sizeof(query));
+		b[29] = (uint8_t)(0x54 + app.sent);
+		return udp_build(b, net.ue_ip, net.ip, 50000, 53, 7919 * app.sent, sizeof(query));
 	}
 	memset(b + 28, (int)app.sent, 30);
-	return (size_t)s3_lte_udp_build(net.ue_ip, server, 50000, 7, (uint16_t)app.sent, 30, b, cap);
+	return udp_build(b, net.ue_ip, server, 50000, 7, app.sent, 30);
 }
 static bool over(void)
 {
@@ -452,10 +443,9 @@ static bool over(void)
 }
 static void hold_dl(void *arg, const uint8_t *ip, size_t size)
 {
-	struct s3_lte_udp u;
 	(void)arg;
 	if (app.kind == TCP) tcp_in(&me, ip, size);
-	else app.got += s3_lte_udp_parse(ip, size, &u) == 0, app.sent = MAX(app.sent, app.got);	/* a late answer to one asked again */
+	else app.got += udp_ok(ip, size), app.sent = MAX(app.sent, app.got);	/* a late answer to one asked again */
 	res->packets++;
 	app.down_at = now;
 	res->answered |= over();

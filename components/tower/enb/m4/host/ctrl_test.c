@@ -56,8 +56,6 @@ static void test_resamp(void)
 {
 	static int16_t taps[125 * 8] __attribute__((aligned(16)));
 	int bad = 0;
-	struct pie_emu_stats st = {0};
-	long words = 0;
 	for (int t = 0; t < 2000; t++) {
 		const int n = 1 + (int)((unsigned)random() % 125), sh = (int)((unsigned)random() % 10), off = (int)((unsigned)random() % 8);
 		int16_t *x = malloc(sizeof(int16_t) * 2 * (size_t)(off + 48 + 24));   /* n * 48 / 125 + 8, and the load past them */
@@ -69,12 +67,11 @@ static void test_resamp(void)
 		struct enb_ctrl_resamp_job job = {x + 2 * off, taps, a, (uint32_t)n, (int)((unsigned)random() % 125), 1 + (int)((unsigned)random() % 2000)};
 		enb_ctrl_resamp_core(&job);
 		job.dst = b;
-		pie_emu_call("enb_ctrl_resamp_core", (uint32_t)(uintptr_t)&job, &st);
+		pie_emu_call("enb_ctrl_resamp_core", (uint32_t)(uintptr_t)&job);
 		bad += memcmp(a, b, sizeof(a)) != 0;
-		words += n;
 		free(x);
 	}
-	printf("resampler: 2000 jobs, %d differ %s; %.1f cycles an output\n", bad, bad ? "FAIL" : "OK", (double)st.cycles / words);
+	printf("resampler: 2000 jobs, %d differ %s\n", bad, bad ? "FAIL" : "OK");
 	CHECK(bad == 0, "the kernel differs from its C reference");
 }
 #endif

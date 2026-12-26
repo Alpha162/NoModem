@@ -88,7 +88,7 @@ static double bessel_i0(double x)
 	return sum;
 }
 
-static double rs_kernel(double u)   /* Low pass at 40 MS/s: cutoff 6 MHz, Kaiser 8, +-48 inputs */
+double rs_kernel(double u)
 {
 	if (fabs(u) >= 48) return 0.0;
 	const double a = 2.0 * 6e6 / IN_RATE, x = a * u, r = u / 48;
@@ -96,7 +96,7 @@ static double rs_kernel(double u)   /* Low pass at 40 MS/s: cutoff 6 MHz, Kaiser
 	return a * s * bessel_i0(8.0 * sqrt(1.0 - r * r)) / bessel_i0(8.0);
 }
 
-static double gauss(unsigned *st)
+double gauss(unsigned *st)
 {
 	double u1, u2;
 	do {

@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "srsran/phy/common/sequence.h"
+#include "srsran.h"
 
 #include "nr_code.h"
 #include "nr_sib1.h"

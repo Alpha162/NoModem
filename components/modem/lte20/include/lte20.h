@@ -12,10 +12,6 @@
 #include <esp_sdr/dl_decode.h>
 #include <esp_sdr/msg3_real.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 /* The 20 MHz cell, all read at run time: the downlink from the caller, the PCI from its PSS/SSS, the uplink from
  * SIB1's band (lte20_ul_mhz), the rest from SIB2 (lte20_sib2). */
 struct lte20_carrier {
@@ -186,9 +182,5 @@ int lte20_pusch_map(unsigned rb_start, unsigned rb_count, unsigned *render_rb, i
  * counts for esp_sdr_tx_fire_frame(). ack true: format 1a ACK; false: NACK, which is also the format 1 SR. Takes the
  * render (4.7 ms) plus the rotation of both slots (0.7 ms). */
 int lte20_pucch_stage(uint16_t resource, unsigned subframe, bool ack, float cfo_hz, size_t counts[3]);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* LTE20_H_ */

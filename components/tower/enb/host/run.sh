@@ -17,7 +17,7 @@ CC=${CC:-cc}
 common="-O2 -g -Wall -Wno-unused-function -Wno-format -fno-strict-aliasing -D_GNU_SOURCE \
  -include $repo/components/common/sdr_os/include/sdr_builtins.h -I$here/stub -I$here -I$enb -I$m4 -I$enb/proto_stream \
  -I$enb/pie -I$enb/pie/host -I$m4/host -I$phy -I$phy/include -I$repo/components/common/esp_sdr/include \
- -I$repo/components/common/sdr_os/include -I$repo/third_party/srsran/include -I$repo/apps/cell_scan/main \
+ -I$repo/components/common/sdr_os/include -I$repo/apps/cell_scan/main \
  -I$repo/components/modem/phy10 -I$out"
 srcs="$here/rx_host.c $here/host_stubs.c $repo/apps/cell_scan/main/sib1.c $repo/components/modem/phy10/prach_gen.c \
  $m4/host/enb_ctrl_resamp_ref.c $m4/host/enb_pusch_pie_ref.c"
@@ -50,7 +50,7 @@ lib() {
 want="$*"
 rm -rf "$out"
 mkdir -p "$out"
-printf '#ifndef DRAM_ATTR\n#define DRAM_ATTR\n#endif\n' > "$out/esp_attr.h"	# For ul_precode_tw.h
+printf '#ifndef DRAM_ATTR\n#define DRAM_ATTR\n#endif\n' > "$out/esp_attr.h"	# For ul_precode.c
 t() {   # name, kind, the program's arguments, then its source and any other cc arguments. In the background
 	name=$1 k=$2 args=$3 log=$out/$1.$2.log
 	shift 3
@@ -68,7 +68,7 @@ t dl m32 "" "$here/dl_test.c"
 t sib2 o2 "" "$enb/enb_sib2_test.c"
 t tpc asan "" "$m4/host/tpc_test.c"
 t stream o2 "" -Wl,-z,muldefs -I"$enb/proto_stream/host" "$enb/proto_stream/host/host_stream_test.c"
-t prach o2 sweep "$here/m4_prach_test.c"
+t prach o2 "" "$here/m4_prach_test.c"
 t prach_synth o2 "" "$m4/host/prach_synth_test.c"
 export NCAP=100
 t prach_synth asan "" "$m4/host/prach_synth_test.c"

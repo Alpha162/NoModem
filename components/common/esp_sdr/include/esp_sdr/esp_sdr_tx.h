@@ -12,10 +12,6 @@
 
 #include <esp_sdr/esp_sdr.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 /** Transmit power step 0 (weakest) to 17 for the next transmission (vendor TX power ladder). 0 or -EINVAL. */
 int esp_sdr_tx_set_gain(int index);
 
@@ -85,9 +81,5 @@ struct esp_sdr_tx_stream_stats {
  * (may be NULL) counts as it goes. 0, -EINVAL (counts, fn), -ETIME, -ETIMEDOUT (a bank did not finish). */
 int esp_sdr_tx_fire_stream(const size_t counts[3], uint32_t target_cycle, esp_sdr_tx_slot_fn_t fn, void *user,
 			   struct esp_sdr_tx_stream_stats *stats);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif /* ESP_SDR_ESP_SDR_TX_H_ */

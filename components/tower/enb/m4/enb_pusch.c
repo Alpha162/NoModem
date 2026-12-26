@@ -13,10 +13,7 @@
 #include <stdbool.h>
 #include <string.h>
 
-#include "srsran/phy/common/sequence.h"
-#include "srsran/phy/common/zc_sequence.h"
-#include "srsran/phy/fec/cbsegm.h"
-#include "srsran/phy/utils/primes.h"
+#include "srsran.h"
 
 #define TAU   6.283185307179586
 #define FS    16000000.0

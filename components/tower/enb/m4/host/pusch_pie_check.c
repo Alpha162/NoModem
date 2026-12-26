@@ -28,7 +28,7 @@ static void run(int k, const char *name, const void *job)
 {
 	if (!calls[0] && !k && (pie_emu_load(PIE_S) != 0 || atexit(report) != 0)) abort();
 	calls[k]++;
-	pie_emu_call(name, (uint32_t)(uintptr_t)job, NULL);
+	pie_emu_call(name, (uint32_t)(uintptr_t)job);
 }
 
 static void same(const char *name, const void *a, const void *b, size_t n)

@@ -49,7 +49,7 @@ struct enb_prach_cfg {
 };
 
 /* This tower's SIB2 (enb_sib2.h ENB_SIB2_INFO_DEFAULT): root 128, zone 5 (Ncs 26, 32 shifts per root: roots 128
- * and 129), PRBs 4..9 of 50, 52 preambles. Threshold: see host/m4_prach_test.c (false alarms on noise only). */
+ * and 129), PRBs 4..9 of 50, 52 preambles. Threshold: see host/prach_synth_test.c (false alarms on noise only). */
 #define ENB_PRACH_CFG_DEFAULT { \
 	.root = 128, .zcz = 5, .prach_rb = 4, .nprb = 50, .n_preambles = 52, .lo_offset_hz = 0.0, .cfo_hz = 0.0, \
 	.adv_us = 6.0, .delay_offset_us = 0.0, .threshold = 16.0f, .rel_db = 15.0f, \

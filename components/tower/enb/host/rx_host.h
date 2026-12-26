@@ -49,6 +49,8 @@ extern double rx_w0;				/* The subframe's first sample, in capture words */
 extern uint32_t *words;				/* RX_WORDS, rx_init()'s */
 int rx_init(void);				/* The decoder for ENB_PCI. 0 or -1 */
 void capture(int count);			/* iq -> words */
+double rs_kernel(double u);			/* Low pass at 40 MS/s: cutoff 6 MHz, Kaiser 8, +-48 inputs */
+double gauss(unsigned *state);			/* Standard deviation 1; the state any number but 0 */
 
 /* ---- the phone's Msg4 (rach_handle_msg4) ---- */
 extern uint8_t ccch[ESP_SDR_MSG3_CCCH_BYTES];	/* Its Msg3's CCCH SDU (RRCConnectionRequest) */

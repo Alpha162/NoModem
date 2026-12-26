@@ -5,7 +5,7 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd); repo=$(cd "$here/../../../.." && pwd); enb=$repo/components/tower/enb; phy=$repo/components/common/lte_phy; l3=$repo/components/common/nr_l3
 o=${TMPDIR:-/tmp}/nr_host; mkdir -p "$o"; printf '#ifndef DRAM_ATTR\n#define DRAM_ATTR\n#endif\n' > "$o/esp_attr.h"
 inc="-include $repo/components/common/sdr_os/include/sdr_builtins.h -I$enb/host/stub -I$enb/host -I$phy -I$phy/include -I$here/../include
- -I$repo/components/common/esp_sdr/include -I$repo/components/common/sdr_os/include -I$repo/third_party/srsran/include -I$o -I$l3/include -I$repo/components/modem/lte_ue"
+ -I$repo/components/common/esp_sdr/include -I$repo/components/common/sdr_os/include -I$o -I$l3/include -I$repo/components/modem/lte_ue"
 src="$here/../nr_front.c $here/../nr_dl.c $here/../nr_code.c $enb/host/host_stubs.c"
 for f in dft_pruned vecstub sequence crc; do src="$src $phy/$f.c"; done
 # shellcheck disable=SC2086

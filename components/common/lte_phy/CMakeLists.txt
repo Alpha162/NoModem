@@ -1,6 +1,5 @@
 # lte_phy: the LTE PHY of the UE (DL decoders, PUSCH/PUCCH encoders, the worker on the other core):
-# ported srsRAN code (its headers in third_party/srsran).
-set(tp ${CMAKE_CURRENT_LIST_DIR}/../../../third_party)
+# ported srsRAN code (srsran.h).
 
 # Speed: the image builds at -Os; these hot paths at -O2, the deadline-critical ones at -O3.
 set(o2 crc sequence cbsegm tc_interl_lte rm_turbo ra
@@ -17,7 +16,7 @@ endforeach()
 
 idf_component_register(SRCS ${c_srcs} "fft_sc16.S" "rotate_iq_words.S" "pie_pack.S" "pie_rotate.S" "turbo_pie.S"
                        INCLUDE_DIRS "include"
-                       PRIV_INCLUDE_DIRS "." "${tp}/srsran/include"
+                       PRIV_INCLUDE_DIRS "."
                        REQUIRES esp_sdr sdr_os)
 
 # The ported code casts between pointer types.

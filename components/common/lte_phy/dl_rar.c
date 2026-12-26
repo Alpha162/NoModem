@@ -11,7 +11,7 @@
 #include "sdr_os.h"
 #include "esp_sdr/dl_decode.h"
 #include "esp_sdr/esp_sdr_rx.h"
-#include "srsran/phy/phch/ra.h"
+#include "srsran.h"
 #include "cell_regs.h"
 #include "esp_sdr/esp_sdr_tx.h"
 
@@ -43,7 +43,6 @@ static void sym_offsets(int* off)
 }
 
 /* CRS channel estimation + validation */
-#include "srsran/phy/common/sequence.h"
 /* Physical cell id the DL chain works on (esp_sdr_dl_set_pci()). */
 static int g_pci = -1;
 #define PCI g_pci
@@ -182,8 +181,6 @@ static void crs_ref(int ns, int lp, int ref_idx_in_slot, cplxf* ref, int* kpos, 
 
 /* Full onboard PDSCH decode: RE demap, descramble and streaming rate dematch (no full E-LLR buffer);
  * K = TBS + 24 (single CB), E = nof_bits. */
-#include "srsran/phy/fec/cbsegm.h"
-#include "srsran/phy/fec/crc.h"
 #include "rm_dematch.h"
 #include "turbo.h"
 #define RXNULL 10000.0f

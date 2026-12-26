@@ -9,7 +9,7 @@
 #include <string.h>
 #include <complex.h>
 #include "sdr_os.h"
-#include "srsran/phy/utils/vector.h"
+#include "srsran.h"
 #include <esp_sdr/msg3_real.h>
 #include "lte_phy_internal.h"
 
@@ -98,4 +98,4 @@ void srsran_vec_sc_prod_fcc(const float* x, const cf_t h, cf_t* z, const uint32_
 /* srsRAN's debug hooks (was debugstub.c): verbose level 0, its prints off. */
 int get_srsran_verbose_level(void) { return 0; }
 bool is_handler_registered(void) { return true; } // suppress internal printf path
-void srsran_phy_log_print(int level, const char* fmt, ...) { (void)level; (void)fmt; }
+void srsran_phy_log_print(phy_logger_level_t level, const char* fmt, ...) { (void)level; (void)fmt; }

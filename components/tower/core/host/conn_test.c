@@ -442,9 +442,9 @@ static unsigned session(unsigned size)
 	const uint32_t frame = air.frame;
 	bool ok = run(1000, attached);
 	ok = ok && s3_lte_up_start(&ue.up, &ue.s.bearer, &ue.s.as) == 0;
-	if (ok) dns("tower.lab", 77);
-	ok = ok && run(1000, answered) && ue.up.reply.dns.a_count == 1 && !memcmp(ue.up.reply.dns.a[0], conn.net->ip, 4);
 	s3_lte_up_set_sink(sink, NULL);
+	if (ok) ue_ip(ip, make_dns(ip, "\5tower\3lab", 77));
+	ok = ok && run(1000, answered) && heard_dns(77, conn.net->ip);
 	const size_t n = make_ping(ip, conn.net->ue_ip, conn.net->ip, size);
 	if (ok) ue_ip(ip, n);
 	ok = ok && run(1000, pinged) && heard_size == n && heard[20] == 0 && !memcmp(heard + 24, ip + 24, n - 24);

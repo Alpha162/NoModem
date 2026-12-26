@@ -8,7 +8,7 @@
 #if CONFIG_LTE_CELL_20MHZ
 #include "lte20.h"
 #endif
-#if LTE_UE_XTAL_AUTO
+#if CONFIG_LTE_BOARD_XTAL_PPB == 0
 #include "board_xtal.h"
 
 int32_t lte_ue_board_xtal_ppb(int32_t fallback)

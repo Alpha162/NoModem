@@ -1,11 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (C) 2013-2026 Software Radio Systems Limited
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#include "srsran/phy/phch/ra.h"
-#include "srsran/phy/common/phy_common.h"
-#include "srsran/phy/utils/bit.h"
-#include "srsran/phy/utils/debug.h"
-#include "srsran/phy/utils/vector.h"
+#include "srsran.h"
 #include <strings.h>
 
 #include "tbs_tables.h"
@@ -26,7 +22,7 @@ srsran_mod_t srsran_ra_dl_mod_from_mcs(uint32_t mcs, bool use_tbs_index_alt)
 /* TS 36.213 table 7.1.7.2.1-1 */
 int srsran_ra_tbs_from_idx(uint32_t tbs_idx, uint32_t n_prb)
 {
-  if (tbs_idx < sizeof(tbs_table) / sizeof(tbs_table[0]) && n_prb > 0 && n_prb <= SRSRAN_MAX_PRB) {
+  if (tbs_idx < sizeof(tbs_table) / sizeof(tbs_table[0]) && n_prb > 0 && n_prb <= 110) {
     return tbs_table[tbs_idx][n_prb - 1];
   } else {
     return SRSRAN_ERROR;

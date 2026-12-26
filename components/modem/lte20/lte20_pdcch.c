@@ -8,7 +8,7 @@
 
 #include "sdr_os.h"
 
-#include "srsran/phy/common/sequence.h"
+#include "srsran.h"
 
 #include "esp_sdr/dl_decode.h"
 #include "lte_phy_internal.h"

@@ -4,11 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "srsran/phy/common/phy_common.h"
-#include "srsran/phy/fec/cbsegm.h"
-#include "srsran/phy/fec/turbo/tc_interl.h"
-#include "srsran/phy/utils/debug.h"
-#include "srsran/phy/utils/vector.h"
+#include "srsran.h"
 #include "lte_phy_internal.h"
 
 /* LTE turbo code interleaver */

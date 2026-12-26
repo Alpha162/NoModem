@@ -4,8 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "srsran/phy/common/sequence.h"
-#include "srsran/phy/fec/crc.h"
+#include "srsran.h"
 
 #include "nr_code.h"
 #include "nr_dl.h"
