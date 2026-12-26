@@ -2,14 +2,15 @@
 /* The 10 MHz PRACH preamble, made on the chip from the cell's SIB2 settings. The same chain as srsRAN's
  * srsran_prach_gen for 50 PRB (768-point grid, 11.52 MS/s, 9216-point PRACH IFFT, cyclic prefix 1188), resampled
  * to the DAC's 40 MS/s like scipy's resample_poly(125, 36) (Kaiser 5, 2501 taps), peak 400, rounded to even.
- * Checked on a PC against srsRAN's PRACH generator (4608 root/zone/RAPID cases) and the tables it replaced: within 1 LSB. */
+ * Checked on a PC against srsRAN's PRACH generator (4608 root/zone/RAPID cases), then with a float FFT: within 1 LSB; with
+ * the int16 one within 2 (error -50 dB). */
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
 
 #include "prach_gen.h"
 
-/* lte_phy: forward, unnormalized, in place, natural order, interleaved re, im. */
+/* lte_phy: forward, unnormalized, in place, natural order, interleaved re, im; 16-byte aligned. */
 void fft1024_fwd(float *data);
 
 enum {

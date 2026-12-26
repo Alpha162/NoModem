@@ -37,6 +37,8 @@ int build_sf(int sf, int si, int q4, const struct enb_dl1a *dl);
 void store(int sf, enb_grid_fn fn, void *ctx, float mult, uint8_t nib[ENB_SF_OUT]);
 void store_lut(float peak, int16_t lut[16]);
 void unstore(const uint8_t nib[ENB_SF_OUT], float peak);
+/* The first len samples of that subframe with the overlay, as they go to the DAC, into iq[]. */
+void overlay(const struct enb_pbch_live *lv, const uint8_t *nib, const int16_t lut[16], int len);
 
 /* ---- the air and the phone's capture: 16 MS/s, 10-bit ADC (peak 400), noise, carrier offset ---- */
 extern double snr_db, cfo_hz, cfo_err_hz;	/* cfo_hz: applied and told to the decoder, cfo_err_hz: not told */

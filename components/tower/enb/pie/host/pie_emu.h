@@ -15,6 +15,7 @@ struct pie_emu_stats {
 
 /* Load the .S file (once). 0 or -1. */
 int pie_emu_load(const char *path);
+extern uint32_t pie_emu_more[4];	/* a3 to a6 */
 /* Run function `name` with a2 = arg; adds to *st when st. Aborts on an unknown instruction. */
 void pie_emu_call(const char *name, uint32_t arg, struct pie_emu_stats *st);
 

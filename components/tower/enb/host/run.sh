@@ -23,8 +23,8 @@ srcs="$here/rx_host.c $here/host_stubs.c $repo/apps/cell_scan/main/sib1.c $repo/
  $m4/host/enb_ctrl_resamp_ref.c $m4/host/enb_pusch_pie_ref.c"
 for f in frame pbch grid sib1 sib2 beacon pbch_live fill ctrl; do srcs="$srcs $enb/enb_$f.c"; done
 for f in prach rar pusch msg4; do srcs="$srcs $m4/enb_$f.c"; done
-for f in cell_regs dft_pruned vecstub sequence crc cbsegm tc_interl_lte rm_turbo ra turbodecoder turbodecoder_gen lte_tables \
-	 system_info mac_pdu zc_sequence ul_precode symbol_stream modem_table pucch1a; do srcs="$srcs $phy/$f.c"; done
+for f in cell_regs dft_pruned vecstub sequence crc cbsegm tc_interl_lte rm_turbo ra turbo turbo_ref lte_tables \
+	 system_info mac_pdu zc_sequence ul_precode symbol_stream pucch1a; do srcs="$srcs $phy/$f.c"; done
 
 kind() {   # the flags of a kind of build. The x86-64 turbo decoder's struct is 9 KB larger than the S3's: a larger arena
 	case $1 in
@@ -67,7 +67,7 @@ t() {   # name, kind, the program's arguments, then its source and any other cc 
 t dl m32 "" "$here/dl_test.c"
 t sib2 o2 "" "$enb/enb_sib2_test.c"
 t tpc asan "" "$m4/host/tpc_test.c"
-t stream o2 "" -I"$enb/proto_stream/host" "$enb/proto_stream/host/host_stream_test.c"
+t stream o2 "" -Wl,-z,muldefs -I"$enb/proto_stream/host" "$enb/proto_stream/host/host_stream_test.c"
 t prach o2 sweep "$here/m4_prach_test.c"
 t prach_synth o2 "" "$m4/host/prach_synth_test.c"
 export NCAP=100
@@ -81,9 +81,13 @@ t msg4 o2 "" "$m4/host/msg4_test.c"
 t msg4 asan quick "$m4/host/msg4_test.c"
 t ctrl o2 "" "$m4/host/ctrl_test.c"
 export ASAN_OPTIONS=detect_leaks=0	# Not on 32-bit
-t pusch pie quick -DPIE_S="\"$m4/enb_pusch_pie.S\"" "$m4/host/pusch_test.c" "$m4/host/pusch_pie_check.c" "$enb/pie/host/pie_emu.c"
+cat "$m4/enb_pusch_pie.S" "$phy/turbo_pie.S" > "$out/pusch_pie.S"
+t pusch pie quick -DPIE_S="\"$out/pusch_pie.S\"" "$m4/host/pusch_test.c" "$m4/host/pusch_pie_check.c" "$enb/pie/host/pie_emu.c"
 t ctrl pie "" -DPIE_S="\"$enb/enb_ctrl_pie.S\"" "$m4/host/ctrl_test.c" "$enb/pie/host/pie_emu.c"
-t pie pie "$enb/pie/enb_pie.S" -I"$enb/pie/test_app/main" "$enb/pie/host/pie_host_test.c" "$enb/pie/host/pie_emu.c" "$enb/pie/enb_pie.c"
+cc -E -P "$phy/fft_sc16.S" | tr ";" "\n" > "$out/fft_sc16.S"
+t fft o2 "" "$here/fft_test.c"
+t fft pie "" -DPIE_S="\"$out/fft_sc16.S\"" "$here/fft_test.c" "$enb/pie/host/pie_emu.c"
+t pie pie "$enb/pie/enb_pie.S" "$enb/pie/host/pie_host_test.c" "$enb/pie/host/pie_emu.c" "$enb/pie/enb_pie.c"
 xcc=$(ls ~/.espressif/tools/xtensa-esp-elf/*/xtensa-esp-elf/bin/xtensa-esp32s3-elf-gcc 2>/dev/null | tail -1 || true)
 wait
 [ -z "$want" ] || for f in "$out"/*.log; do cat "$f"; done

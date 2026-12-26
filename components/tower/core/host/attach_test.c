@@ -166,7 +166,7 @@ static void ue_hear(const uint8_t *mac, size_t n)
 		ue_status(&ue.tx[0], st, s3_lte_rlc_am_status(&ue.rx.rlc, st, sizeof(st)));
 	}
 	if (ue.up.lcid && ue.up.rx.status_needed) {
-		int k = s3_lte_up_status(&ue.up, st, sizeof(st));
+		int k = s3_lte_up_status(&ue.up, st, sizeof(st), 0);
 		s3_lte_up_status_sent(&ue.up, st, (size_t)k, 0);
 		ue.up.rx.poll_at = 0;
 		ue_status(&ue.up.tx, st, k);
@@ -572,7 +572,7 @@ static void bad_data(void)
 		const unsigned j = i / 2, len = j < 23 ? 1250 - 45 * j : j < 36 ? 227 + j : 246 + j;	/* 250..262, 282..293 */
 		const size_t head = i & 1U ? 41 : 170, seen = i & 1U ? 211 : 170;
 		const size_t size = 2 + make_ip(sdu + 2, 17, net->ue_ip, other, quic, 8, len - 20);
-		s3_lte_pdcp_drb_protect(ue.s.as.k_up_enc, 0, 0, ue.up.ul_count++, sdu, size);
+		s3_lte_pdcp_drb_protect(&ue.s.as, 0, 0, ue.up.ul_count++, sdu, size);
 		heard_count = 0;
 		size_t when = 0;
 		for (size_t at = 0; at < size;) {
@@ -929,9 +929,9 @@ static void negative(void)
 	req[11] = 0x20;
 	log_file = fopen("attach_reject.txt", "w");
 	show = true;
-	refused(req, sizeof(req), 15, "unknown IMSI: Attach Reject 15, release");
+	refused(req, sizeof(req), 11, "unknown IMSI: Attach Reject 11, release");
 	close_log();
-	check(ue.cause == 15, "UE reads the Attach Reject, cause 15");
+	check(ue.cause == 11, "UE reads the Attach Reject, cause 11");
 	bool kept = false;
 	for (size_t i = 0; i + 8 <= sizeof(t); i++) {
 		kept |= !memcmp((uint8_t *)&t + i, req + 4, 8) || !memcmp((uint8_t *)&t + i, "00101000", 8);
@@ -1066,7 +1066,9 @@ static void fuzz(void)
 				len = (size_t)s3_lte_udp_build(net_eea2.ue_ip, net_eea2.ip, 9, 53, 1, n - 28, mac + 5, 120);
 			}
 			if (len > 120) len = 120;
-			s3_lte_pdcp_drb_protect(t.as.k_up_enc, 0, 0, c, mac + 3, len + 2);
+			struct s3_lte_as_sec phone = t.as;
+			phone.state = S3_LTE_AS_SEC_ACTIVE;
+			s3_lte_pdcp_drb_protect(&phone, 0, 0, c, mac + 3, len + 2);
 			tower_attach_ul(&t, mac, len + 5);
 		}
 	}

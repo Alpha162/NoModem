@@ -69,6 +69,14 @@ void unstore(const uint8_t nib[ENB_SF_OUT], float peak)
 	for (int j = 0; j < ENB_SF_OUT; j++) iq[2 * j] = lut[nib[j] & 15], iq[2 * j + 1] = lut[nib[j] >> 4];
 }
 
+void overlay(const struct enb_pbch_live *lv, const uint8_t *nib, const int16_t lut[16], int len)
+{
+	static uint32_t w[ENB_SF_OUT];
+	enb_pbch_live_mix(lv, 0, len, nib, lut, 511, w);
+	memset(iq, 0, sizeof(iq));
+	for (int j = 0; j < len; j++) iq[2 * j] = (int16_t)((int32_t)(w[j] << 22) >> 22), iq[2 * j + 1] = (int16_t)((int32_t)(w[j] << 12) >> 22);
+}
+
 static double bessel_i0(double x)
 {
 	double sum = 1.0, term = 1.0, q = x * x / 4.0;

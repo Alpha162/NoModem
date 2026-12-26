@@ -84,21 +84,11 @@ static int decode_bcd_digits(const uint8_t *data, size_t first, size_t count, ch
 static int decode_identity(const struct ss_profile *decoded, struct s3_softsim_profile *profile)
 {
 	uint8_t imsi[IMSI_LEN / 2];
-	uint8_t iccid[ICCID_LEN / 2];
 
-	if (hex2bin((const char *)decoded->_3F00_7ff0_6f07, IMSI_LEN, imsi, sizeof(imsi)) !=
-		    sizeof(imsi) ||
-	    hex2bin((const char *)decoded->_3F00_2FE2, ICCID_LEN, iccid, sizeof(iccid)) !=
-		    sizeof(iccid)) {
-		return -EINVAL;
-	}
+	if (hex2bin((const char *)decoded->_3F00_7ff0_6f07, IMSI_LEN, imsi, sizeof(imsi)) != sizeof(imsi)) return -EINVAL;
 	if (imsi[0] < 4 || imsi[0] >= sizeof(imsi) || (imsi[1] & 0x7) != 1) return -EINVAL;
 	size_t imsi_len = imsi[0] * 2 - ((imsi[1] & 8) ? 1 : 2);
-	size_t iccid_len = ICCID_LEN - ((iccid[sizeof(iccid) - 1] >> 4) == 0xf);
-	int rc = decode_bcd_digits(imsi, 3, imsi_len, profile->imsi);
-
-	if (rc == 0) rc = decode_bcd_digits(iccid, 0, iccid_len, profile->iccid);
-	return rc;
+	return decode_bcd_digits(imsi, 3, imsi_len, profile->imsi);
 }
 
 int s3_softsim_decode(const char *hex, size_t len, struct s3_softsim_profile *profile)

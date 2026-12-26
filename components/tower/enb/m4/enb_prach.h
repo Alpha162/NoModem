@@ -95,8 +95,8 @@ int enb_prach_detect(struct enb_prach *p, const uint32_t *words, int n, double s
 int enb_prach_front(struct enb_prach *p, const uint32_t *words, int n, double sf_start, double window_us);
 int enb_prach_find(struct enb_prach *p, struct enb_prach_det *det, int max);
 
-/* Forward 1024-point DFT / 1024 of int16 I/Q, in place (16-byte aligned, internal RAM). */
-void enb_fft1024(int16_t *d);
+/* Forward n-point DFT / n of int16 I/Q (n 256 or 1024), in place (16-byte aligned, internal RAM). */
+void enb_fft(int16_t *d, int n);
 
 /* The best metric of preamble rapid in the last detect (diagnostics, threshold studies); -1 if out of range. */
 float enb_prach_metric(const struct enb_prach *p, unsigned rapid);

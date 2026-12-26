@@ -138,7 +138,7 @@ int main(int argc, char **argv)
 		const float pk = 7.0f / stored(5, 1);   /* nib is rebuilt below */
 		int ok[2] = {0, 0}, sib = 0;
 		for (int with = 1; with >= 0; with--) {   /* the frame of a block, then an idle frame: the stored subframe alone */
-			static float lw[2 * 512];
+			static uint8_t lw[ENB_LIVE_WORK];
 			struct enb_pbch_live lv;
 			int16_t lut[16];
 			store_lut((float)cell.peak, lut);
@@ -146,8 +146,7 @@ int main(int argc, char **argv)
 			else stored(5, 0);
 			CHECK(enb_live_init(&lv, ENB_MSG4_LIVE_L0, ENB_MSG4_LIVE_N, ENB_MSG4_LIVE_MASK, ENB_PCI, (float)cell.peak / pk) == 0 &&
 			      enb_live_set(&lv, enb_dl1a_band, &m4, lw) == 0, "overlay");
-			enb_pbch_live_mix_i16(&lv, 0, ENB_SF_OUT - 2 * ENB_ST_SYM_WORDS, nib, lut, 511, iq);
-			memset(iq + 2 * (ENB_SF_OUT - 2 * ENB_ST_SYM_WORDS), 0, sizeof(int16_t) * 4 * ENB_ST_SYM_WORDS);
+			overlay(&lv, nib, lut, ENB_SF_OUT - 2 * ENB_ST_SYM_WORDS);
 			enb_pbch_live_free(&lv);
 			snr_db = 5.0;
 			seed = (unsigned)k + 1;

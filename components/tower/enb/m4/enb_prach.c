@@ -4,7 +4,7 @@
  * Front end: the 800 us window is mixed to DC and decimated 16 -> 1.28 MS/s by integrating 12.5 input samples per
  * output (a boxcar: nulls on the 1.28 MHz grid, 2.6 dB droop at the PRACH band edges, aliases ~6..15 dB down: some
  * noise folds in, a near preamble does not care). ~11 instructions an input word (one table complex multiply and
- * accumulate). Correlation in int16: the window block-scaled to Q15, esp-dsp's S3 sc16 FFT (each stage halves: DFT /
+ * accumulate). Correlation in int16: the window block-scaled to Q15, the int16 FFT (each stage halves: DFT /
  * 1024), the root product X conj(Y) in PIE (enb_pie_cmulc, block-scaled again), the sc16 FFT, then the power
  * profile in float (C on the PC, with the same scaling). Heap: root spectra 4 KB a root, y 8 KB, c 8 KB. */
 #include "enb_prach.h"
@@ -203,63 +203,13 @@ static void front(struct enb_prach *p, const uint32_t *words, long s0)
 	}
 }
 
+#include "lte_phy_internal.h"
+void enb_fft(int16_t *d, int n) { n == NF ? fft1024_fwd_sc16(d) : fft256_fwd_sc16(d); }
+/* cmulc: z = x conj(y) >> sar, nvec vectors of 4 complex (the shift keeps it in range). */
 #ifdef ESP_PLATFORM
-/* esp-dsp's S3 radix-4 kernel (twiddles e^(j 2 pi i / 1024), i < 768, from lte_phy's table into RAM: a flash table
- * misses the cache on every stride), then the base-4 digit reversal. Forward, unnormalized, in place. */
-/* cmulc: z = x conj(y) >> sar,
- * nvec vectors of 4 complex (the shift keeps it in range). */
-#include "w16_1024.h"
 #include "enb_pie.h"
-extern int dsps_fft2r_sc16_aes3_(int16_t *data, int n, int16_t *w);
-const uint8_t dsps_fft2r_sc16_initialized = 1;   /* the two symbols the kernel references */
-__attribute__((visibility("hidden"))) int dsp_is_power_of_two(int x) { return x > 0 && (x & (x - 1)) == 0; }
-HOT void enb_fft1024(int16_t *d)
-{
-	static const uint8_t rev5[32] = {0, 16, 8, 24, 4, 20, 12, 28, 2, 18, 10, 26, 6, 22, 14, 30,
-					 1, 17, 9, 25, 5, 21, 13, 29, 3, 19, 11, 27, 7, 23, 15, 31};
-	(void)dsps_fft2r_sc16_aes3_(d, NF, w16_1024_table);
-	typedef uint32_t pair __attribute__((may_alias));
-	pair *w = (pair *)d;   /* bit reversal: swap the pairs of the opposite 5-bit halves (as lte_phy's) */
-	for (unsigned row = 1; row < 32; row++)
-		for (unsigned i = 0; i < row; i++) {
-			pair *u = w + row * 32 + rev5[i], *v = w + i * 32 + rev5[row];
-			const uint32_t t = *u;
-			*u = *v;
-			*v = t;
-		}
-}
 #define cmulc enb_pie_cmulc
 #else
-void enb_fft1024(int16_t *d)
-{
-	float x[2 * NF];
-	for (int i = 0; i < 2 * NF; i++) x[i] = d[i];
-	for (int i = 1, j = 0; i < NF; i++) {
-		int bit = NF >> 1;
-		for (; j & bit; bit >>= 1) j ^= bit;
-		j ^= bit;
-		if (i < j) {
-			float t = x[2 * i]; x[2 * i] = x[2 * j]; x[2 * j] = t;
-			t = x[2 * i + 1]; x[2 * i + 1] = x[2 * j + 1]; x[2 * j + 1] = t;
-		}
-	}
-	for (int len = 2; len <= NF; len <<= 1) {
-		const double wr = cos(TAU / len), wi = -sin(TAU / len);
-		for (int i = 0; i < NF; i += len) {
-			double cr = 1.0, ci = 0.0;
-			for (int k = 0; k < len / 2; k++) {
-				float *a = x + 2 * (i + k), *b = a + len;
-				const float vr = (float)(b[0] * cr - b[1] * ci), vi = (float)(b[0] * ci + b[1] * cr);
-				b[0] = a[0] - vr; b[1] = a[1] - vi;
-				a[0] += vr; a[1] += vi;
-				const double ncr = cr * wr - ci * wi;
-				ci = cr * wi + ci * wr;
-				cr = ncr;
-			}
-		}
-	}
-	for (int i = 0; i < 2 * NF; i++) d[i] = (int16_t)lrintf(x[i] / NF);
-}
 static void cmulc(int16_t *z, const int16_t *x, const int16_t *y, unsigned nvec, unsigned sar)
 {
 	for (unsigned i = 0; i < 8 * nvec; i += 2) {
@@ -270,7 +220,7 @@ static void cmulc(int16_t *z, const int16_t *x, const int16_t *y, unsigned nvec,
 }
 #endif
 
-/* Block-scale the front end's float window to int16, largest component 2^14, in place (y's first half). */
+/* Block-scale the front end's float window to int16, largest component 2^13.5 (the transform takes complex values below 2^14), in place (y's first half). */
 static void to_q15(float *y)
 {
 	float lo = 0.0f, hi = 0.0f;
@@ -278,7 +228,7 @@ static void to_q15(float *y)
 		lo = y[i] < lo ? y[i] : lo;
 		hi = y[i] > hi ? y[i] : hi;
 	}
-	const float g = 16384.0f / (hi > -lo ? hi : -lo > 0.0f ? -lo : 1.0f);
+	const float g = 11585.0f / (hi > -lo ? hi : -lo > 0.0f ? -lo : 1.0f);
 	int16_t *q = (int16_t *)y;   /* q[i] lies at or before y[i]: written after it is read */
 	for (int i = 0; i < 2 * NF; i++) q[i] = (int16_t)(y[i] * g);
 }
@@ -389,7 +339,7 @@ int enb_prach_find(struct enb_prach *p, struct enb_prach_det *det, int max)
 	int16_t *y = (int16_t *)p->y, *cq = (int16_t *)p->c;
 	float *pdp = p->c + NF;   /* c's second half */
 	to_q15(p->y);
-	enb_fft1024(y);
+	enb_fft(y, NF);
 	/* The product's shift: X is Q14, so Y's largest component below 2^b gives below 2^13 after >> (b + 1). */
 	unsigned ym = 1;
 	for (int i = 0; i < 2 * NF; i++) ym |= (unsigned)abs(y[i]);
@@ -397,7 +347,7 @@ int enb_prach_find(struct enb_prach *p, struct enb_prach_det *det, int max)
 	for (unsigned r = 0; r < p->nroots; r++) {
 		/* The power delay profile of root r: |IDFT(Y conj(X))|^2 = |DFT(X conj(Y))|^2. */
 		cmulc(cq, p->xc + 2 * NF * r, y, NF / 4, sar);
-		enb_fft1024(cq);
+		enb_fft(cq, NF);
 		for (int k = 0; k < NF; k++) pdp[k] = (float)cq[2 * k] * cq[2 * k] + (float)cq[2 * k + 1] * cq[2 * k + 1];
 		/* Floor over the whole profile (the other root's flat cross-correlation counts as noise: a strong
 		 * preamble would else raise ghosts). */

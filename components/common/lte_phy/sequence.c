@@ -14,7 +14,7 @@
 
 /* Pseudo-random sequence generation, TS 36.211 7.2. */
 
-/* Parallel x1/x2 bits per step (<= 28: 31 chips ahead, max register shift 3). */
+/* Parallel x1/x2 bits per step (<= 28: 31 chips ahead, max register shift 3; whole bytes). */
 #define SEQUENCE_PAR_BITS (24U)
 #define SEQUENCE_MASK ((1U << SEQUENCE_PAR_BITS) - 1U)
 
@@ -262,41 +262,6 @@ void srsran_sequence_apply_packed(const uint8_t* in, uint8_t* out, uint32_t leng
   };
 
   uint32_t i = 0;
-#if SEQUENCE_PAR_BITS % 8 != 0
-  uint64_t buffer = 0;
-  uint32_t count  = 0;
-
-  for (; i < length / 8; i++) {
-    while (count < 8) {
-      uint32_t c = (uint32_t)(x1 ^ x2);
-      buffer     = buffer | ((SEQUENCE_MASK & c) << count);
-
-      x1 = sequence_gen_LTE_pr_memless_step_par_x1(x1);
-      x2 = sequence_gen_LTE_pr_memless_step_par_x2(x2);
-
-      count += SEQUENCE_PAR_BITS;
-    }
-
-    out[i] = in[i] ^ reverse_lut[buffer & 255UL];
-    buffer = buffer >> 8UL;
-    count -= 8;
-  }
-
-  uint32_t rem8 = length % 8;
-  if (rem8 != 0) {
-    while (count < rem8) {
-      uint32_t c = (uint32_t)(x1 ^ x2);
-      buffer     = buffer | ((SEQUENCE_MASK & c) << count);
-
-      x1 = sequence_gen_LTE_pr_memless_step_par_x1(x1);
-      x2 = sequence_gen_LTE_pr_memless_step_par_x2(x2);
-
-      count += SEQUENCE_PAR_BITS;
-    }
-
-    out[i] = in[i] ^ reverse_lut[buffer & ((1U << rem8) - 1U) & 255U];
-  }
-#else  // SEQUENCE_PAR_BITS % 8 == 0
   while (i < (length / 8 - (SEQUENCE_PAR_BITS - 1) / 8)) {
     uint32_t c = (uint32_t)(x1 ^ x2);
 
@@ -321,7 +286,6 @@ void srsran_sequence_apply_packed(const uint8_t* in, uint8_t* out, uint32_t leng
   if (rem8 != 0) {
     out[i] = in[i] ^ reverse_lut[c & ((1U << rem8) - 1U) & 255U];
   }
-#endif // SEQUENCE_PAR_BITS % 8 == 0
 }
 
 // ---- Bit packing (srsRAN bit.c) ----

@@ -3,7 +3,7 @@
 
 #include "srsran/phy/fec/cbsegm.h"
 #include "srsran/phy/fec/ldpc/base_graph.h"
-#include "srsran/phy/fec/turbo/turbodecoder_gen.h"
+#include "srsran/phy/fec/turbo/turbodecoder.h"
 #include "srsran/phy/utils/debug.h"
 #include "srsran/phy/utils/vector.h"
 #include <strings.h>

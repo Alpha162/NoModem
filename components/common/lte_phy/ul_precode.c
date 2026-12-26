@@ -26,13 +26,6 @@ static int plan(int m, uint8_t radix[8])
 	return m == 1 ? k : 0;
 }
 
-bool ul_precode_supported(int m)
-{
-	uint8_t radix[8];
-
-	return m % 12 == 0 && plan(m, radix) > 0;
-}
-
 /* y = twiddle(index) * (re, im) */
 #define TWID(idx, re, im, yr, yi) do { const float *w_ = tw + 2 * (idx); \
 	(yr) = (re) * w_[0] - (im) * w_[1]; (yi) = (re) * w_[1] + (im) * w_[0]; } while (0)

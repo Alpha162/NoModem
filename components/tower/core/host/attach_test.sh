@@ -77,7 +77,7 @@ decode p999 'Attach accept' 'Mobile Country Code (MCC): Private network (999)' '
 decode modem 'PDN type IPv4 only allowed (50)' 'Attach result: Combined EPS/IMSI attach' 'APN: test.phone' 'Procedure transaction identity: 7' 'Attach complete'
 decode second 'PDN IPv4: 10.45.0.3' 'M-TMSI: 3221225474' 'Attach complete'
 decode caps '= UEA1: Supported' 'algorithm UIA1: Supported' 'algorithm GEA1: Supported'
-decode reject 'Message Type: Attach reject' 'No Suitable Cells In tracking area (15)'
+decode reject 'Message Type: Attach reject' 'PLMN not allowed (11)'
 decode first 'Message Type: Service reject' 'Message Type: Tracking area update reject' \
 	'UE identity cannot be derived by the network (9)' 'Message Type: Detach accept' 'rrcConnectionRelease-r8' \
 	'releaseCause: other'

@@ -14,7 +14,6 @@
 #include "enb_frame.h"
 #include "enb_pie.h"
 #include "pie_emu.h"
-#include "pie_core_check.h"
 
 #define ENB_SF_OUT_HOST 40000   /* ENB_SF_OUT (enb_frame.h) */
 
@@ -146,7 +145,7 @@ static int test_mix(void)
 		for (int pi = 0; pi < 3; pi++)
 			for (int si = 0; si < 4; si++) {
 				struct enb_pbch_live s;
-				if (enb_pbch_live_init(&s, NULL, &cell_mib, (uint32_t)pcis[pi], 6000.0f) != 0 ||
+				if (enb_pbch_live_init(&s, &cell_mib, (uint32_t)pcis[pi], 6000.0f) != 0 ||
 				    enb_pbch_live_set_sfn(&s, sfns[si]) != 0)
 					return 1;
 				const int sat = lt == 2 ? (si & 1 ? 32767 : 511) : (si == 3 ? 300 : 511);
@@ -164,54 +163,34 @@ static int test_mix(void)
 				enb_pbch_live_free(&s);
 			}
 	}
-	/* a centre-band overlay over symbols 3..11 with 5 and 6 silent (enb_m4's Msg4 PDSCH), random band content:
-	 * the firmware's nfft 512, then 256 */
-	for (int nfft = 512; nfft >= 256; nfft /= 2) {
-		struct enb_pbch_live_cfg cfg = ENB_PBCH_LIVE_CFG_FW;
-		cfg.nfft = nfft;
+	/* a centre-band overlay over symbols 3..11 with 5 and 6 silent, random band content */
+	{
 		struct enb_pbch_live s;
-		static float work[2 * 512];
+		static uint8_t work[ENB_LIVE_WORK];
 		int j0, j1;
 		enb_live_span(3, 9, &j0, &j1);
-		if (enb_live_init_cfg(&s, &cfg, 3, 9, 0x1f3U, ENB_PCI, 6000.0f) != 0 || enb_live_set(&s, rnd_band, NULL, work) != 0) return 1;
+		if (enb_live_init(&s, 3, 9, 0x1f3U, ENB_PCI, 6000.0f) != 0 || enb_live_set(&s, rnd_band, NULL, work) != 0) return 1;
 		for (int dw = 0; dw < 4; dw++, cases++) bad += mix_case(&s, &m, nibs, j0, j1 - j0, 511, dw, dw);
 		for (int r = 0; r < 200; r++, cases++) {
 			const int o = j0 - 100 + (int)(rnd32() % (unsigned)(j1 - j0)), l = 1 + (int)(rnd32() % 3000);
 			bad += mix_case(&s, &m, nibs, o, o + l > ENB_SF_OUT_HOST ? ENB_SF_OUT_HOST - o : l, r & 1 ? 300 : 511,
 					(int)(rnd32() & 3), (int)(rnd32() & 15));
 		}
-		memset(&st_mix, 0, sizeof(st_mix));
-		bad += mix_case(&s, &m, nibs, 14306, 14278, 511, 0, 0), cases++;
-		printf("overlay, nfft %d, bank 1: mix cores %.2f cycles/word, %s\n", nfft, (double)st_mix.cycles / 14278,
-		       bad ? "FAIL" : "OK");
 		for (int b = 0; b < 3; b++, cases++)   /* the stream's banks */
 			bad += mix_case(&s, &m, nibs, (int[]){14, 14306, 28598}[b], (int[]){14278, 14278, 11402}[b], 511, 0, 0);
-		enb_pbch_live_free(&s);
-	}
-	/* the interpolation core alone (pairs by scalar C), as the board test's localising check */
-	{
-		struct enb_pbch_live s;
-		uint32_t *a = aal(4 * 3000), *b = aal(4 * 3000);
-		enb_pbch_live_init(&s, NULL, &cell_mib, ENB_PCI, 6000.0f);
-		enb_pbch_live_set_sfn(&s, 813);
-		const int cb = pie_core_check(&s, &m, nibs + ENB_PBCH_LIVE_J0, a, b);
-		printf("mix core alone (scalar pairs): %d mismatching words %s\n", cb, cb ? "FAIL" : "OK");
-		bad += cb != 0;
-		free(a);
-		free(b);
 		enb_pbch_live_free(&s);
 	}
 	/* sfn < 0 (no PBCH yet): the C path whole */
 	{
 		struct enb_pbch_live s;
-		enb_pbch_live_init(&s, NULL, &cell_mib, ENB_PCI, 6000.0f);
+		enb_pbch_live_init(&s, &cell_mib, ENB_PCI, 6000.0f);
 		bad += mix_case(&s, &m, nibs, ENB_PBCH_LIVE_J0, 5000, 511, 1, 3), cases++;
 		enb_pbch_live_free(&s);
 	}
 	/* cost of the core over the live span */
 	{
 		struct enb_pbch_live s;
-		enb_pbch_live_init(&s, NULL, &cell_mib, ENB_PCI, 6000.0f);
+		enb_pbch_live_init(&s, &cell_mib, ENB_PCI, 6000.0f);
 		enb_pbch_live_set_sfn(&s, 37);
 		const int len = ENB_PBCH_LIVE_J1 - ENB_PBCH_LIVE_J0;
 		uint32_t *d = aal(sizeof(uint32_t) * (size_t)(len + 4));
