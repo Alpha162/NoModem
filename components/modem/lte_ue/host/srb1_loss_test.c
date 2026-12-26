@@ -4,13 +4,16 @@
  * to an eNB that is the RLC AM receiver of s3_lte_dl.c. Each AMD PDU is lost in turn (the PHICH said ACK, the eNB
  * never had it), then two in a row, the eNB's STATUS lost too, and a STATUS one reply late; the login must end
  * without the MME's repeat. The old reply handling (credited on the next request) must fail the same losses.
- * Then the repeated Authentication Request: the same RAND gets the stored RES (TS 24.301 5.4.2.4). */
+ * Then the repeated Authentication Request: the same RAND gets the stored RES (TS 24.301 5.4.2.4).
+ * Then a release: the link's keys are wiped, and the bearer sends and takes nothing after it. */
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "s3_lte_attach.h"
 #include "s3_lte_dl.h"
 #include "s3_lte_nas.h"
+#include "s3_lte_up.h"
 #include "tower_core.h"
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
@@ -241,6 +244,58 @@ static void two_sdus(void)
 	check(ok, "a STATUS and data, or two PDUs, in one transport block: all taken");
 }
 
+static unsigned down;
+static void count_down(void *arg, const uint8_t *ip, size_t size) { (void)arg; (void)ip; (void)size; down++; }
+
+/* The cell releases a link while a packet waits: the keys are gone, and the bearer sends and takes nothing, under the wiped key or in clear. */
+static void after_release(uint8_t eea)
+{
+	static struct s3_lte_srb1_session s;
+	static struct s3_lte_up up;
+	static struct s3_softsim_profile profile;
+	static struct s3_softsim_sequence sequence;
+	static const uint8_t none[sizeof(s.as.k_up_enc)], kasme[32] = {0x11};
+	struct s3_lte_srb1_event ev;
+	struct s3_lte_nas_dl msg;
+	uint8_t slot[82] = {0, 0, 0x45, 1, 2, 3}, was[82], auth, out[64];
+	down = 0;
+	s3_lte_up_set_sink(count_down, NULL);
+	s3_lte_srb1_session_start(&s);	/* a link with keys and a bearer, as after a sign-in */
+	s3_lte_as_sec_derive(&s.as, kasme, 0, eea, S3_LTE_EIA2);
+	s.as.state = S3_LTE_AS_SEC_ACTIVE;
+	s.as.dl_cipher = s.as.ul_cipher = eea == S3_LTE_EEA2;
+	s.bearer.flags = S3_LTE_BEARER_ACCEPTED | S3_LTE_BEARER_IPV4 | S3_LTE_BEARER_DNS;
+	s.bearer.drb = (struct s3_lte_drb){.parsed = 1, .drb_id = 1, .lcid = 3, .rlc_mode = S3_LTE_RLC_AM, .pdcp_sn_bits = S3_LTE_PDCP_DRB_SN_BITS};
+	check(s3_lte_up_start(&up, &s.bearer, &s.as) == 0, eea ? "a ciphered link and its bearer are up" : "a link without ciphering and its bearer are up");
+	const struct s3_lte_as_sec keys = s.as;
+	check(s3_lte_up_ip_first(&up, &s.as, slot, sizeof(slot), slot + 2, 40) == 42 && (slot[2] != 0x45) == (eea == S3_LTE_EEA2), "its first packet goes out");
+	up.tx.submitted = up.tx.length;
+	uint8_t reply[44] = {0xa0, 0, 0x80, 0};	/* one RLC PDU, polled: PDCP SN 0 and a whole packet */
+	memset(reply + 4, 0x45, 40);
+	if (eea) s3_lte_eea2(keys.k_up_enc, 0, up.bearer, S3_LTE_NAS_DIR_DL, reply + 4, 8 * 40, reply + 4);
+	(void)s3_lte_up_rx_rlc(&up, &s.as, reply, sizeof(reply), 10);
+	check(down == 1, "and the cell's packet arrives");
+	uint8_t release[7] = {0, 0x28, 0x02};	/* PDCP SN 0, RRCConnectionRelease, then the MAC-I */
+	s3_lte_eia2(keys.k_rrc_int, 0, S3_LTE_SRB1_BEARER, S3_LTE_NAS_DIR_DL, release, 8 * 3, release + 3);
+	if (eea) s3_lte_eea2(keys.k_rrc_enc, 0, S3_LTE_SRB1_BEARER, S3_LTE_NAS_DIR_DL, release + 1, 8 * 6, release + 1);
+	check(s3_lte_srb1_answer(&s, &profile, &sequence, release, sizeof(release), &ev, &msg, &auth, out, sizeof(out)) == 0 &&
+	      ev.rrc == S3_LTE_RRC_DL_CONNECTION_RELEASE, "the cell releases the link");
+	check(!memcmp(s.as.k_up_enc, none, sizeof(none)) && s.as.state != S3_LTE_AS_SEC_ACTIVE, "its keys are wiped");
+
+	memset(slot, 0x45, sizeof(slot));
+	memcpy(was, slot, sizeof(was));
+	const uint32_t count = up.ul_count;
+	check(s3_lte_up_ip_next(&up, &s.as, slot, sizeof(slot), slot + 2, 40, 1) == -EKEYREJECTED && up.ul_count == count &&
+	      !memcmp(slot, was, sizeof(was)), "the packet that waits does not leave");
+	check(s3_lte_up_dns_next(&up, &s.as, slot) == -EKEYREJECTED, "nor does a DNS query");
+	reply[1] = 1;
+	memset(reply + 2, 0x45, 42);
+	reply[2] = 0x80, reply[3] = 1;
+	(void)s3_lte_up_rx_rlc(&up, &s.as, reply, sizeof(reply), 20);
+	check(down == 1, "a packet from the cell is not taken");
+	s3_lte_up_set_sink(NULL, NULL);
+}
+
 int main(void)
 {
 	for (unsigned k = 0; k < replies; k++) {
@@ -253,6 +308,9 @@ int main(void)
 	two_sdus();
 	printf("--- Repeated Authentication Request\n");
 	same_rand();
+	printf("--- After a release\n");
+	after_release(S3_LTE_EEA2);
+	after_release(S3_LTE_EEA0);
 	printf("\nsrb1_loss: %s (%d checks failed)\n", failures ? "FAIL" : "PASS", failures);
 	return failures != 0;
 }

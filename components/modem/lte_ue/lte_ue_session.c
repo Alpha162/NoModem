@@ -1140,6 +1140,7 @@ SDR_NOINLINE void rach_dl_session(struct lte_ue *ue, struct rach_setup_uplink *s
 		if (dl->rrc_count < dl_rrc_events) rev = &dl->rrc[dl->rrc_count++];
 		int n = s3_softsim_answer_srb1(pdu, size, rev, &msg, &auth, dl->reply, sizeof(dl->reply));
 		s3_lte_srb1_rx_pop(&dl->rx);
+		if (rev->rrc == S3_LTE_RRC_DL_CONNECTION_RELEASE) break;	/* the keys are gone: nothing more on this link */
 		if (rev->nas || n == -ENODATA) rach_dl_nas_event(dl, &msg, n > 0 ? auth : dl_auth_none, n);
 		if (n <= 0) continue;
 		rach_dl_reply(ue, setup, dl, msg4, length, dl->reply, n, rev->reply, false);

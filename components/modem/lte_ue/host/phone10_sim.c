@@ -36,6 +36,7 @@ static struct config {
 	unsigned loss;		/* % of the blocks each way */
 	unsigned grant;		/* the tower's grant in bytes, 0: 173 */
 	unsigned min_ok;	/* % of the runs with an answered ping (normal: attached) */
+	bool release;		/* the cell releases the first link after three answers; then a second link must answer three */
 } cfg;
 
 /* What the child reports. */
@@ -611,6 +612,7 @@ int esp_sdr_pusch_encode_staged(const struct esp_sdr_pusch_allocation *a, const 
 	st.kind = a->pci == cell_pci ? b_pusch : b_none;
 	st.size = size;
 	memcpy(st.mac, mac, size);
+	for (size_t i = 0; i + 8 <= size; i++) res->reused += !memcmp(mac + i, "nomodem!", 8);	/* a ping in clear */
 	spend(700 + 100 * a->rb_count);
 	return 0;
 }
@@ -661,11 +663,14 @@ int phy10_prach_prepare(struct lte_ue *ue, unsigned root, unsigned zcz, unsigned
 /* ---- the phone's application: one ping to the tower ---- */
 static unsigned sent, answers, pings = 1;	/* of this link; answers wanted */
 static double ping_at, up_at;
+static unsigned ups;	/* links with an address */
+static bool let_go;	/* the cell has released the first one */
 static uint8_t ping_size = 36;
 static void hold_up(void *arg, const uint8_t ip[4], const uint8_t dns[4])
 {
 	(void)arg; (void)ip; (void)dns;
 	up_at = now;
+	ups++;
 	res->ta_sent = res->ta_acked = res->ta_dead = res->acks = res->blind = res->false_ack = 0;	/* of the link */
 }
 static size_t hold_ul(void *arg, uint8_t *b, size_t cap)
@@ -673,7 +678,7 @@ static size_t hold_ul(void *arg, uint8_t *b, size_t cap)
 	static const uint8_t ping[] = {0x45, 0, 0, 36, 0, 1, 0x40, 0, 64, 1, 0, 0, 10, 45, 0, 2, 10, 45, 0, 1,
 				       8, 0, 0, 0, 0, 7, 0, 1, 'n', 'o', 'm', 'o', 'd', 'e', 'm', '!'};
 	(void)arg;
-	if (sent > answers ? now - ping_at < 2e3 * MS : sent == pings) return 0;	/* one at a time, 2 s for the answer */
+	if (sent > answers ? now - ping_at < 2e3 * MS : sent == pings && !cfg.release) return 0;	/* one at a time, 2 s for the answer */
 	if (long_s && sent && now - ping_at < 500.0 * MS) return 0;
 	if (cap < ping_size) return 0;
 	sent++;
@@ -691,16 +696,19 @@ static void hold_dl(void *arg, const uint8_t *ip, size_t size)
 {
 	(void)arg;
 	answers += size == ping_size && ip[9] == 1 && ip[20] == 0;
-	res->answered |= answers >= pings;
+	res->answered |= cfg.release ? ups > 1 && answers >= 3 : answers >= pings;
 	if (answers > res->packets) res->packets = answers, res->link_s = (unsigned)((now - up_at) / MS / 1000);	/* the longest link */
 }
-/* Every key stream (key, COUNT, bearer, direction) may cipher one text only: a second call with it must undo the first. */
+/* Every key stream (key, COUNT, bearer, direction) may cipher one text only: a second call with it must undo the first.
+ * Never a wiped key. */
 int __real_s3_lte_eea2(const uint8_t *key, uint32_t count, uint8_t bearer, uint8_t dir, const uint8_t *in, size_t bits, uint8_t *out);
 int __wrap_s3_lte_eea2(const uint8_t *key, uint32_t count, uint8_t bearer, uint8_t dir, const uint8_t *in, size_t bits, uint8_t *out);
 int __wrap_s3_lte_eea2(const uint8_t *key, uint32_t count, uint8_t bearer, uint8_t dir, const uint8_t *in, size_t bits, uint8_t *out)
 {
 	static struct { uint8_t key[16], bearer, dir, plain[8], coded[8]; uint32_t count; } seen[1 << 16];
 	static unsigned n;
+	static const uint8_t wiped[16];
+	res->reused += !memcmp(key, wiped, sizeof(wiped));
 	uint8_t was[8] = {0};
 	memcpy(was, in, MIN(bits / 8U, sizeof(was)));
 	const int rc = __real_s3_lte_eea2(key, count, bearer, dir, in, bits, out);
@@ -717,8 +725,13 @@ int __wrap_s3_lte_eea2(const uint8_t *key, uint32_t count, uint8_t bearer, uint8
 	e->bearer = bearer; e->dir = dir; e->count = count;
 	return rc;
 }
-static bool over(void) { return long_s ? up_at && now - up_at > long_s * 1e3 * MS : cfg.tower ? res->answered : res->attached; }
-static bool hold_keep(void *arg) { (void)arg; return !over(); }
+static bool over(void) { return long_s ? up_at && now - up_at > long_s * 1e3 * MS : cfg.tower || cfg.release ? res->answered : res->attached; }
+static bool hold_keep(void *arg)
+{
+	(void)arg;
+	if (cfg.release && ups == 1 && answers >= 3 && !let_go) let_go = true, tower_attach_release(&link_);
+	return !over();
+}
 static void trace(void *arg, int level, const char *fmt, ...)
 {
 	va_list ap;
@@ -783,6 +796,8 @@ int main(int argc, char **argv)
 		{"normal, crystal -6 ppm", false, -6000, -6000, 20, 0, 1.0, 0, 95},
 		{"normal, crystal -20 ppm", false, -20000, -20000, 20, 0, 1.0, 0, 95},
 		{"normal, 15 % of the blocks lost", false, -10000, -10000, 20, 0, 1.0, 15, 80},
+		{"tower, released, and back", true, -20000, -20000, 10, 10, 1.0, 0, 95, .release = true},
+		{"normal, released, and back", false, -10000, -10000, 20, 0, 1.0, 0, 95, .release = true},
 	};
 	unsigned runs = 40, grant = 173, failed = 0, only = 99, seed0 = 1;
 	for (int i = 1; i < argc; i++) {
@@ -829,10 +844,10 @@ int main(int argc, char **argv)
 			if (!r[i].attached) r[i].ms = 999999;
 		}
 		qsort(r, runs, sizeof(*r), by_ms);
-		const bool ok = !crashed && !reused && (cfg.tower ? answered : attached) * 100 >= cfg.min_ok * runs;
+		const bool ok = !crashed && !reused && (cfg.tower || cfg.release ? answered : attached) * 100 >= cfg.min_ok * runs;
 		failed += !ok;
 		printf("%-36s %4u/%-3u %3u/%-3u %6u/%-6u %6.2f %6.1f us %5.0f Hz %4u late, %u in %u s%s %s", cfg.name, answered, runs, attached, runs,
-		       r[runs / 2].ms, r[runs * 9 / 10].ms, (double)tries / runs, drift, hz, late, packets, longest, reused ? " KEY STREAM REUSED" : "", ok ? "ok" : "FAIL");
+		       r[runs / 2].ms, r[runs * 9 / 10].ms, (double)tries / runs, drift, hz, late, packets, longest, reused ? " KEYS MISUSED" : "", ok ? "ok" : "FAIL");
 		printf(crashed ? " (%u crashed)\n" : "\n", crashed);
 		if (!long_s) continue;
 		unsigned whole = 0, t[8] = {0};

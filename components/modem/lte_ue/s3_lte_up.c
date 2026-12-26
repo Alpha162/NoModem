@@ -229,6 +229,7 @@ static __attribute__((noinline, noclone)) /* keeps the measured code */ int up_b
 	int ip = s3_lte_udp_build(up->ue_ip, up->dns_ip, sport, S3_LTE_DNS_PORT, ip_id, (size_t)dns,
 				  pdu + ip_at, S3_LTE_UP_UL_BYTES - ip_at);
 	if (ip < 0) return ip;
+	if (as->state != S3_LTE_AS_SEC_ACTIVE) return -EKEYREJECTED;	/* released: the keys are wiped, nothing leaves */
 	size_t size = ip_at + (size_t)ip;
 	int rc = s3_lte_pdcp_drb_protect(up->cipher ? as->k_up_enc : NULL, up->bearer,
 					 S3_LTE_NAS_DIR_UL, up->ul_count, pdu, size);
@@ -423,6 +424,7 @@ static int up_ip_build(struct s3_lte_up *up, const struct s3_lte_as_sec *as, uin
 	if (!size || size + S3_LTE_PDCP_DRB_HEADER > capacity || size + S3_LTE_PDCP_DRB_HEADER > UINT8_MAX) {
 		return -EMSGSIZE;
 	}
+	if (as->state != S3_LTE_AS_SEC_ACTIVE) return -EKEYREJECTED;	/* released: the keys are wiped, nothing leaves */
 	if (pdu + S3_LTE_PDCP_DRB_HEADER != ip) memmove(pdu + S3_LTE_PDCP_DRB_HEADER, ip, size);
 	size += S3_LTE_PDCP_DRB_HEADER;
 	int rc = s3_lte_pdcp_drb_protect(up->cipher ? as->k_up_enc : NULL, up->bearer, S3_LTE_NAS_DIR_UL,
@@ -464,6 +466,7 @@ static int up_deliver(struct s3_lte_up *up, const struct s3_lte_as_sec *as, size
 	}
 	unsigned sn = (up->sdu[0] & 0x0fU) << 8 | up->sdu[1];
 	uint32_t count = s3_lte_pdcp_count_estimate(up->dl_count, sn, S3_LTE_PDCP_DRB_SN_BITS);
+	if (as->state != S3_LTE_AS_SEC_ACTIVE) { r->error = -EKEYREJECTED; return 0; }	/* released: nothing is taken */
 	if (up->cipher && s3_lte_eea2(as->k_up_enc, count, up->bearer, S3_LTE_NAS_DIR_DL,
 				      up->sdu + ip_at, (full_size - ip_at) * 8U, up->sdu + ip_at)) {
 		r->error = -EIO;
