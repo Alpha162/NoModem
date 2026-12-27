@@ -27,6 +27,8 @@ enum { burst_n = ESP_SDR_SAMPLES_MAX, bursts = 6, raw_per_cs = CS_DEC, cyc_per_r
 static const uint32_t cyc_ms = 240000U;
 static const double cyc_per_dl = 240.0 / 15.36;	/* cycles per 15.36 MS/s sample (the decoder's grid) */
 static const uint32_t pss_in_sf = 104000U;	/* the PSS's useful part 433.3 us into its subframe (FDD, normal CP) */
+/* TDD, normal CP: the PSS is symbol 2 of subframe 1 (or 6), its useful part 4544 Ts = 147.9 us into that subframe. */
+static const uint32_t pss_in_sf_tdd = 35500U;
 float *scan_work[2];
 static float *g_x0, *g_x1;			/* a burst at 1 MS/s, both phases */
 static const float raster_half_hz = 50000.0f;
@@ -372,15 +374,25 @@ static bool real_cell(const struct cell *c)
 	return false;
 }
 
-/* A new cell found at the tuned point: null its offset (crystal), MIB, then SIB1 (10, 15 or 20 MHz, 2 or 4 ports). */
+/* Subframe 0's start from the PSS: FDD's PSS ends slot 0 of subframe 0 (5); TDD's is symbol 2 of subframe 1 (6). */
+static uint64_t frame_start_of(const struct cell *c)
+{
+	if (c->layout == CS_TDD_NORMAL) return c->t_pss - pss_in_sf_tdd - (uint64_t)(c->sf + 1) * cyc_ms;
+	return c->t_pss - pss_in_sf - (uint64_t)c->sf * cyc_ms;
+}
+
+/* A new cell found at the tuned point: null its offset (crystal), MIB, then SIB1 (10, 15 or 20 MHz, 2 or 4 ports).
+ * TDD (normal CP): the MIB only so far. Its PBCH sits where FDD's does (subframe 0, slot 1, symbols 0-3) and subframe
+ * 0 is always downlink, so only the frame timing differs; SIB1 still needs the TDD PHICH, DCI and sync-signal rules. */
 static void details(struct cell *c)
 {
-	if (c->layout != CS_FDD_NORMAL) return;
+	if (c->layout != CS_FDD_NORMAL && c->layout != CS_TDD_NORMAL) return;
+	const bool tdd = c->layout == CS_TDD_NORMAL;
 	const int32_t ppb_was = esp_sdr_get_freq_corr_ppb(), ppb = ppb_for(ppb_was, c->cfo_hz, c->khz);
 	if (esp_sdr_set_freq_corr_ppb(ppb) != 0) goto out;
 	sdr_sleep_ms(2);
 	esp_sdr_dl_set_pci(c->pci);
-	uint64_t frame_start = c->t_pss - pss_in_sf - (uint64_t)c->sf * cyc_ms;
+	uint64_t frame_start = frame_start_of(c);
 	struct esp_sdr_rx_burst b;
 	float cfo = 0;
 	bool precise = false;
@@ -390,7 +402,9 @@ static void details(struct cell *c)
 		c->cfo_hz = (float)(ppb_was - c->ppb) * hz_of(c->khz) * 1e-9f; /* the precise offset at the scan's value */
 		if (c->xtal_ok && esp_sdr_set_freq_corr_ppb(c->ppb) == 0) sdr_sleep_ms(2);
 #if CONFIG_LTE_PHY_ANY_CELL
-		if (c->nprb == 50 && c->ports != 1) {
+		if (tdd) {
+			/* SIB1 not yet (see above) */
+		} else if (c->nprb == 50 && c->ports != 1) {
 			esp_sdr_dl_set_cfo(c->xtal_ok ? 0.0f : cfo);
 			read_sib1(c, frame_start, &b);
 			if (scan_diag && c->sib1) read_sib2_diag(c, frame_start, &b);
@@ -559,9 +573,10 @@ void scan_print(const struct cell *c, int n)
 	P("\n   MHz   band  PCI  type  width   ports  signal (dB, relative)  SNR (dB)  details\n");
 	for (int i = 0; i < n; i++, c++) {
 		char details[96] = "";
-		if (c->layout >= CS_TDD_NORMAL) snprintf(details, sizeof(details), "TDD: not supported");
+		if (c->layout == CS_TDD_EXT) snprintf(details, sizeof(details), "TDD extended CP: not supported");
 		else if (c->layout == CS_FDD_EXT) snprintf(details, sizeof(details), "extended CP: not supported");
 		else if (!c->nprb) snprintf(details, sizeof(details), "no MIB (weak?)");
+		else if (c->layout == CS_TDD_NORMAL && !c->sib1) snprintf(details, sizeof(details), "TDD: MIB only, no SIB1 yet");
 		else if (c->sib1) {
 			char p[64];
 			plmns(c, p, sizeof(p));
