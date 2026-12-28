@@ -15,6 +15,7 @@
 
 #include "lab_shell.h"
 #include "lte_phy_internal.h"
+#include "bands.h"
 #include "scan.h"
 #include "sdr_os.h"
 
@@ -72,15 +73,14 @@ static void cmd_scan(char **w, int n)
 		r[0][1] = mhz_to_khz(w[2]);
 		ranges = (const int32_t (*)[2])r, count = 1;
 	} else if (n == 2) {
-		const int band = atoi(w[1]);
-		r[0][0] = r[0][1] = 0;
-		for (int32_t k = 1840000; k <= 2780000; k += 100)
-			if (scan_band(k) == band) {
-				if (!r[0][0]) r[0][0] = k;
-				r[0][1] = k;
-			}
-		if (!r[0][0]) {
-			P("scan: band %d is not an FDD band this radio reaches\n", band);
+		char *end;
+		const long band = strtol(w[1], &end, 10);
+		if (end == w[1] || *end || band < 1) {
+			P("scan: '%s' is not a band number (scan [band | from to], e.g. scan 1 or scan 2110 2170)\n", w[1]);
+			return;
+		}
+		if (!scan_band_range(band, r[0])) {
+			P("scan: band %ld is not an FDD band this radio reaches\n", band);
 			return;
 		}
 		ranges = (const int32_t (*)[2])r, count = 1;
@@ -97,7 +97,7 @@ static void cmd_xtal(char **w, int n)
 	if (n == 3 && !strcmp(w[1], "set")) {
 		char *end;
 		const long v = strtol(w[2], &end, 10);
-		if (*end != '\0' || labs(v) > ESP_SDR_FREQ_CORR_MAX_PPB) {
+		if (*end != '\0' || v < -ESP_SDR_FREQ_CORR_MAX_PPB || v > ESP_SDR_FREQ_CORR_MAX_PPB) {
 			P("xtal set: give the correction in ppb, within +-%d\n", ESP_SDR_FREQ_CORR_MAX_PPB);
 			return;
 		}
@@ -110,18 +110,6 @@ static void cmd_xtal(char **w, int n)
 		g_stored = false;
 		(void)esp_sdr_set_freq_corr_ppb(0); /* a wrong value typed by hand must not spoil the next scan */
 		P("xtal: %s\n", board_xtal_clear() == 0 ? "cleared; the next scan measures it again" : "clear failed");
-	} else if (n == 3 && !strcmp(w[1], "set")) {
-		char *end;
-		const long v = strtol(w[2], &end, 10);
-		if (end == w[2] || *end || v < -ESP_SDR_FREQ_CORR_MAX_PPB || v > ESP_SDR_FREQ_CORR_MAX_PPB) {
-			P("xtal: give a whole number within +-%d ppb\n", ESP_SDR_FREQ_CORR_MAX_PPB);
-		} else if (board_xtal_store((int32_t)v) != 0) {
-			P("xtal: NOT stored (NVS error)\n");
-		} else {
-			g_stored = true;
-			(void)esp_sdr_set_freq_corr_ppb((int32_t)v);
-			P("xtal: %ld ppb (stored)\n", v);
-		}
 	} else if (n == 1) {
 		if (board_xtal_load(&ppb) == 0)
 			P("xtal: %ld ppb (stored)\n", (long)ppb);
@@ -195,7 +183,8 @@ static void scan_task(void *arg)
 	int rc = pusch_arena_init();
 	if (rc == 0) rc = esp_sdr_set_freq_corr_ppb(ppb);
 	if (rc == 0) rc = esp_sdr_init();
-	if (rc == 0) rc = esp_sdr_rx_set_lpf(0);
+	/* About 21 MHz wide: a 20 MHz cell passes. At 0 (69 MHz) carriers 16 and 32 MHz away fold onto the PBCH. */
+	if (rc == 0) rc = esp_sdr_rx_set_lpf(32);
 	if (rc == 0) rc = esp_sdr_rx_set_gain(40);
 	if (rc == 0) rc = scan_init(NULL);
 	g_start_rc = rc;

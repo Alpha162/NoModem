@@ -14,6 +14,7 @@
 #include <esp_sdr/esp_sdr_rx.h>
 
 #include "lte_phy_internal.h"
+#include "bands.h"
 #include "scan.h"
 #include "candidates.h"
 #include "lte20.h"
@@ -33,16 +34,16 @@ float *scan_work[2];
 static float *g_x0, *g_x1;			/* a burst at 1 MS/s, both phases */
 static const float raster_half_hz = 50000.0f;
 
-/* FDD downlink bands the S3 tunes (1840-2780 MHz): band, first and last MHz x 10. */
-static const struct { uint8_t band; uint16_t lo, hi; } bands[] = {
-	{3, 18050, 18800}, {2, 19300, 19900}, {25, 19300, 19950}, {70, 19950, 20200}, {1, 21100, 21700},
-	{4, 21100, 21550}, {66, 21100, 22000}, {23, 21800, 22000}, {30, 23500, 23600}, {7, 26200, 26900},
+/* TDD bands the S3 tunes, first match wins: 38 (2570-2620) lies inside 41 and is named when it fits. A TDD cell
+ * at 2625 MHz is band 41, not the FDD band 7 that shares the frequency. */
+static const struct { uint8_t band; uint16_t lo, hi; } tdd_bands[] = {
+	{34, 20100, 20250}, {39, 18800, 19200}, {40, 23000, 24000}, {38, 25700, 26200}, {41, 24960, 26900},
 };
 
-int scan_band(int32_t khz)
+static int scan_band_tdd(int32_t khz)
 {
-	for (size_t i = 0; i < sizeof(bands) / sizeof(bands[0]); i++)
-		if (khz >= bands[i].lo * 100 && khz <= bands[i].hi * 100) return bands[i].band;
+	for (size_t i = 0; i < sizeof(tdd_bands) / sizeof(tdd_bands[0]); i++)
+		if (khz >= tdd_bands[i].lo * 100 && khz <= tdd_bands[i].hi * 100) return tdd_bands[i].band;
 	return 0;
 }
 
@@ -197,7 +198,9 @@ static uint64_t next_sf(uint64_t frame_start, unsigned period, unsigned phase)
 	const uint64_t earliest = sdr_cycles64() + 2U * cyc_ms;
 	uint64_t k = earliest > frame_start ? (earliest - frame_start + cyc_ms - 1) / cyc_ms : 0;
 	k += (period + phase - k % period) % period;
-	return frame_start + k * cyc_ms;
+	/* The cycle counter runs on the crystal: add its error over k ms, as rate_q16 does in read_sib1_20. */
+	const int64_t cycles = (int64_t)(k * cyc_ms);
+	return frame_start + (uint64_t)(cycles + cycles * esp_sdr_get_freq_corr_ppb() / 1000000000);
 }
 
 /* Subframe 0 of the cell: the MIB, and the offset left (*cfo) when the CRS sync is sure of it (*precise: 50 PRB of
@@ -297,13 +300,15 @@ static void read_sib1(struct cell *c, uint64_t frame_start, struct esp_sdr_rx_bu
 static void read_sib1_20(struct cell *c, uint64_t frame_start, float cfo, bool tdd)
 {
 	static const int8_t tdd_m[3] = {0, 2, 1};
-	struct lte20_cell cell = {
-		.ref_cycle = frame_start, .sfn0 = (uint16_t)c->sfn, .cfo_hz = cfo, .synced = true,
-		.rate_q16 = (int32_t)(((int64_t)esp_sdr_get_freq_corr_ppb() * (int64_t)LTE20_SF_CYCLES * 65536) / 1000000000),
-	};
 	for (int attempt = 0; attempt < (tdd ? 9 : 8) && !c->sib1; attempt++) {
 		const int m = tdd_m[attempt % 3];
 		if (tdd && lte20_cell_set_tdd(true, m) != 0) break;
+		/* Fresh each time: lte20 keeps the offset of its first lock, and a wrong one spoiled all the tries. */
+		struct lte20_cell cell = {
+			.ref_cycle = frame_start, .sfn0 = (uint16_t)c->sfn, .cfo_hz = cfo, .synced = true,
+			.rate_q16 = (int32_t)(((int64_t)esp_sdr_get_freq_corr_ppb() * (int64_t)LTE20_SF_CYCLES * 65536) /
+					      1000000000),
+		};
 		const uint32_t sf = lte20_rx_next(&cell, 20, (unsigned)(c->sfn % 2) * 10U + 5U, 2000);
 		struct lte20_control control = {0};
 		uint8_t payload[256];
@@ -388,11 +393,13 @@ static bool real_cell(const struct cell *c)
 	return false;
 }
 
-/* Subframe 0's start from the PSS: FDD's PSS ends slot 0 of subframe 0 (5); TDD's is symbol 2 of subframe 1 (6). */
+/* Subframe 0's start from the PSS: FDD's PSS ends slot 0 of subframe 0 (5); TDD's is symbol 2 of subframe 1 (6).
+ * t_pss counts from the capture's cycle stamp; its samples start rx_bias_cycles later (as in cycle_of_start). */
 static uint64_t frame_start_of(const struct cell *c)
 {
-	if (c->layout == CS_TDD_NORMAL) return c->t_pss - pss_in_sf_tdd - (uint64_t)(c->sf + 1) * cyc_ms;
-	return c->t_pss - pss_in_sf - (uint64_t)c->sf * cyc_ms;
+	const uint64_t pss = c->t_pss + rx_bias_cycles;
+	if (c->layout == CS_TDD_NORMAL) return pss - pss_in_sf_tdd - (uint64_t)(c->sf + 1) * cyc_ms;
+	return pss - pss_in_sf - (uint64_t)c->sf * cyc_ms;
 }
 
 /* A new cell found at the tuned point: null its offset (crystal), MIB, then SIB1 (10, 15 or 20 MHz, 2 or 4 ports).
@@ -569,7 +576,12 @@ void scan_lock(int32_t khz, int pci, int shifts)
 }
 
 /* SIB1's band, or the frequency's (no SIB1, or SIB1's 64: a band above 64). */
-static int band_of(const struct cell *c) { return c->sib1 && c->si.band < 64 ? c->si.band : c->band; }
+static int band_of(const struct cell *c)
+{
+	if (c->sib1 && c->si.band < 64) return c->si.band;		/* what the cell says */
+	if (c->layout >= CS_TDD_NORMAL) return scan_band_tdd(c->khz);	/* the frequency's TDD band */
+	return c->band;
+}
 
 static void plmns(const struct cell *c, char *s, size_t size)
 {
