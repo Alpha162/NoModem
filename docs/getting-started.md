@@ -390,8 +390,7 @@ listener would have heard (`.build/calls/`, never part of the repository).
 > **Shielded lab or licence only**, as for the 4G test cell above: cable first, test devices and test SIMs only. **A phone on this cell reaches
 > nobody by a call, and emergency calls are refused.**
 
-**One board or two.** One board alone sends and listens by turns: sign-in, text messages and slow data. It needs a module with PSRAM (one
-without stops at the start with `no room for the tables`). For phone calls and
+**One board or two.** One board alone sends and listens by turns: sign-in, text messages and slow data. For phone calls and
 faster data one board sends and a second one hears, each with its own cable to the phone, both on the PC's USB.
 
 Run the scanner once on each board first: all of them use the crystal value it stores, and the cell does not start without one. Then:
@@ -429,8 +428,9 @@ Options: 1 for larger data blocks (faster), 2 for encryption, 3 for both, 0 for 
 
 The far end of a call says a made-up vowel. What the phone says is only counted, never kept.
 
-**The limits:** network codes 001 and 999 only, low power, one phone in a call. The chip gets hot: a run starts below 60 C and stops
-at 95 C (one board alone: after about 80 s at power step 5, after half a minute at step 8; two boards stayed at 64 C).
+**The limits:** network codes 001 and 999 only, low power, one phone in a call. A run starts below 60 C
+and stops at 95 C. How hot the chip gets depends on the board: alone at power step 5, one had 51 C after 2 minutes, another 95 C after 80 s;
+two boards stayed at 64 C.
 After each run the board restarts and waits for the next line.
 
 **Our 3G phone** takes no card: it has a made-up one, `999700000000001` with the published test keys of 3GPP TS 35.208 (set 1), and that

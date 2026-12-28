@@ -89,11 +89,13 @@ phone and as the cell. This is where it stands today:
 - **5G cell:** the modem held a link for 12 minutes, 726 of 726 pings, 3 to 5 kB/s down. 20 and 30 MHz are only announced: all
   it sends and hears fits in 10 MHz.
 - **3G cell:** tested with one Android phone. Two boards (one sends, one hears): signed in after 4 s; text messages both ways;
-  3,022 blocks from the phone read and 31 broken in 5 minutes. Calls, without encryption only: 2 of 2 to the phone, 1 of 2 from
+  3,022 blocks from the phone read and 31 broken in 5 minutes. Calls, without encryption only: 3 of 3 to the phone, 2 of 3 from
   it (once the second board did not find the phone on the call's channel). Internet is slow: the phone's own traffic fills the
-  line, a ping beside it takes 8 to 15 s, and a web page did not load. One board alone: sign-in, encryption, text messages and
-  the phone's TCP connections, no calls; after about 80 s it is so hot that it stops. Measured with older test programs only: 12
-  minutes on one link, and that phone together with our own. The far end of a call is a program on a PC.
+  line, a ping beside it takes 8 to 15 s, and a web page did not load. One board alone, no PSRAM needed: sign-in after 8 s,
+  encryption, text messages and the phone's TCP connections, no calls; 1,028 blocks from the phone read and none broken in 2
+  minutes. How hot it gets depends on the board: 51 C after 2 minutes on one, on another 95 C after 80 s, where a run stops.
+  Measured with older test programs only: 12 minutes on one link, and that phone together with our own. The far end of a call is
+  a program on a PC.
 - **3G phone:** for our own cell only: it signs in, gets an address, and its pings are answered (measured with an older test program).
 
 </details>
@@ -187,8 +189,8 @@ Hardware, cabling, 20 MHz cells and troubleshooting: **[Getting started](docs/ge
 
 ## Be the network (lab)
 
-One ESP32-S3 can also be the cell, with just enough core network behind it to check a test SIM and give out an IP address. (The 3G cell
-on one board needs a module with PSRAM; for phone calls it needs a second board.)
+One ESP32-S3 can also be the cell, with just enough core network behind it to check a test SIM and give out an IP address. (For
+phone calls the 3G cell needs a second one.)
 A PC on its USB cable brings the internet.
 
 | | 3G cell | 4G cell | 5G cell |
