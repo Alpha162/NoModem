@@ -47,7 +47,7 @@ int scan_band(int32_t khz)
 /* TDD bands the S3 tunes, first match wins: 38 (2570-2620) lies inside 41 and is named when it fits. A TDD cell
  * at 2625 MHz is band 41, not the FDD band 7 that shares the frequency. */
 static const struct { uint8_t band; uint16_t lo, hi; } tdd_bands[] = {
-	{39, 18800, 19200}, {40, 23000, 24000}, {38, 25700, 26200}, {41, 24960, 26900},
+	{34, 20100, 20250}, {39, 18800, 19200}, {40, 23000, 24000}, {38, 25700, 26200}, {41, 24960, 26900},
 };
 
 static int scan_band_tdd(int32_t khz)
