@@ -57,7 +57,21 @@ antenna and a PC are enough.
 
 ## 3G
 
-A cell's signal went out over a cable in a first short test. No phone has seen it. The code is not published yet.
+`apps/umts_cell`, `apps/umts_phone`, lab only.
+
+| Item | Status |
+|---|---|
+| Cell on one board: sign-in, encryption, text messages | done with one Android phone, over a cable |
+| Cell on two boards: the same, and phone calls | done with one Android phone, over a cable: 2 of 2 calls to the phone, 1 of 2 from it |
+| Calls from the phone, every time | open; once the hearing board did not find the phone on the call's channel, and the call was given up after 12 s |
+| Faster internet | open; the phone's connections come up, but a web page did not load |
+| Cell on two boards without a PC between them | open; the PC carries the hearing board's lines |
+| Cell on one board without PSRAM | open; its fast RAM is full |
+| Cell on one board: long runs | open; the chip gets hot, the run ends at 95 C |
+| Two commercial phones at once | open; one together with our own phone worked with an older test program |
+| Calls with encryption, or beside mobile data | open; the cell refuses them |
+| Phone: sign in to a cell that is not ours | open; it knows our own cell's timetable only |
+| Phone: text messages, calls | open |
 
 Reports help too: a [scan report](../.github/ISSUE_TEMPLATE/scan-report.yml) or a
 [board report](../.github/ISSUE_TEMPLATE/board-report.yml) tells which boards, antennas and bands work.
