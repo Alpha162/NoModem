@@ -134,7 +134,7 @@ const char *lte_ue_err_text(lte_ue_err_t err);
  * lte_ue_hold: a held link carrying IPv4 packets each way (lte_netif puts lwIP on top).
  * Signs in, then keeps the link until keep says no, a packet is lost for good or the tower is gone. Blocks on the radio task; callbacks run there between radio passes: keep them
  * short and never block.
- *  - up: the bearer is up: our IPv4 address and DNS server (once per try that reaches a bearer).
+ *  - up: the bearer is up: our IPv4 address and DNS server (once: a link that ends comes back with the next packet and keeps them).
  *  - next_ul: copy the next uplink packet into buf (at most capacity) and return its length, 0 none.
  *  - dl: one downlink packet (bytes valid only during the call).
  *  - keep (optional): false ends the link at the next listen pass.

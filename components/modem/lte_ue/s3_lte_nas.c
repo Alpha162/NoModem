@@ -22,6 +22,7 @@ enum {
 	esm_discriminator = 0x02,
 	apn_iei = 0x28,
 	pco_iei = 0x27,
+	guti_iei = 0x50,
 };
 
 /* Parse a downlink EMM message (protected ones by inner type, unverified). Returns 0, -EBADMSG or
@@ -318,6 +319,12 @@ static int attach_accept(const uint8_t *nas, size_t size, struct s3_lte_bearer *
 		if (esm[e] == pco_iei && n > 3) pco_dns(esm + e + 2, n - 2, bearer);
 		e += n;
 	}
+	/* The GUTI, first among the optional IEs or behind others: its last five octets are the S-TMSI. */
+	for (size_t g = at + 2 + esm_size, n; g < size && (n = optional_ie_size(nas + g, size - g)) != 0; g += n) {
+		if (nas[g] != guti_iei || n != 13) continue;
+		memcpy(bearer->tmsi, nas + g + 8, sizeof(bearer->tmsi));
+		bearer->flags |= S3_LTE_BEARER_TMSI;
+	}
 	bearer->flags |= S3_LTE_BEARER_ACCEPTED;
 	return 0;
 }
@@ -476,8 +483,14 @@ static uint8_t reply_kind(uint8_t auth)
 void s3_lte_srb1_session_start(struct s3_lte_srb1_session *s)
 {
 	s3_lte_nas_sec_clear(&s->nas);
-	s3_lte_as_sec_clear(&s->as);
 	wipe(&s->bearer, sizeof(s->bearer));
+	s3_lte_srb1_session_back(s);
+}
+
+void s3_lte_srb1_session_back(struct s3_lte_srb1_session *s)
+{
+	s3_lte_as_sec_clear(&s->as);
+	s->bearer.flags &= (uint8_t)~(S3_LTE_BEARER_ACCEPTED | S3_LTE_BEARER_SRB2);
 	wipe(&s->ded, sizeof(s->ded));
 	wipe(s->followup, sizeof(s->followup));
 	wipe(s->nas_pdu, sizeof(s->nas_pdu));
@@ -649,6 +662,8 @@ static int rrc_reconfiguration(struct s3_lte_srb1_session *s,
 				}
 			}
 			if (rrcd.drb.parsed) s->bearer.drb = rrcd.drb;
+			/* After a Service Request no Attach Accept comes: the bearer is there with its DRB. */
+			if (rrcd.drb.parsed && (s->bearer.flags & S3_LTE_BEARER_TMSI)) s->bearer.flags |= S3_LTE_BEARER_ACCEPTED;
 		}
 	}
 	uint8_t complete[2];

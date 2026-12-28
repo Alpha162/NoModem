@@ -21,6 +21,9 @@ struct s3_lte_attach_request {
 /* The initial SRB1 PDU: EPS attach and IPv4 PDN request in RRCConnectionSetupComplete-r8. Returns its length or a
  * negative errno. */
 int s3_lte_attach_srb1(const struct s3_lte_attach_request *request, uint8_t *out, size_t capacity);
+/* The same with a Service Request (TS 24.301 8.2.25), which takes one uplink NAS COUNT: K_eNB comes from it. */
+struct s3_lte_nas_sec;
+int s3_lte_service_srb1(struct s3_lte_nas_sec *sec, uint8_t transaction, uint8_t *out, size_t capacity);
 
 enum { S3_LTE_FDD_UL_HARQ_PROCESSES = 8 };
 

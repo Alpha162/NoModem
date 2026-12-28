@@ -88,6 +88,10 @@ event handler.
 every 10 failures in a row it waits 10 s (both in `menuconfig`). It stops for good only for: no SIM, cell not
 supported, or the network refusing the SIM three times in a row.
 
+**A release by the network is no link end.** Networks let a phone go that has been quiet for some 10 s. The interface stays up and
+keeps its address and connections; the phone's next packet or text message brings it back and waits a few seconds. Until then
+nothing sent to the phone reaches it.
+
 **Silent links are given up.** If 3 or more packets were handed to the link and nothing came down for 15 s, the library
 ends the link and signs in again (reason "the network stopped answering"). If the next link goes silent too, the
 time doubles (up to 16 times). The time is `dead_link_s` in the config
@@ -104,7 +108,7 @@ after the next "got IP".
 | Cell | One width per build. 10 MHz: the build's frequency ([your cell](getting-started.md#your-cell)); others are refused ("this tower type is not supported"). 20 MHz (experimental): `tower.dl_khz`, or 0 to find one of the cells you allow. On a cell of the other width the log names the build it needs. |
 | Packet size | MTU 80 bytes: keep UDP payloads to 52 bytes. lwIP cuts TCP data into 40-byte pieces. |
 | Speed | A small packet takes 0.4 to 2 s to go up. |
-| Link life | Until the cell lets go or a packet is lost for good, then a new sign-in (the address usually stays the same, don't rely on it). |
+| Link life | Until the network refuses to take the phone back or six tries for it fail, then a new sign-in (the address usually stays the same, don't rely on it). |
 | Reliability | Expect lost packets: retry UDP; TCP retries by itself while the link lasts. |
 | IP | IPv4 only. |
 | CPU | The radio task owns core 1 during a sign-in and a link; run your tasks on core 0. |

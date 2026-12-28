@@ -24,10 +24,10 @@ bool rach_session_on(struct lte_ue *ue)
 	return session.s.started;
 }
 
-/* The listen end, ms after Msg4: the session's once it runs, else the caller's. */
+/* The listen end, ms after Msg4: the session's once it runs (with texts from the bearer on), else the caller's. */
 static unsigned rach_session_end(struct lte_ue *ue, unsigned end)
 {
-	return rach_session_on(ue) ? S3_LTE_HOLD_END_MS : end;
+	return rach_session_on(ue) || s3_softsim_texts_on() ? S3_LTE_HOLD_END_MS : end;
 }
 
 /* When the session's next query starts, 0 none: an SRB1 reply owed then goes before it. */
@@ -694,7 +694,7 @@ static SDR_NOINLINE bool rach_dl_listen(struct lte_ue *ue, struct rach_setup_upl
 		retry = 0;
 		const unsigned stop = rach_session_end(ue, end);
 		if (delta > stop) break;
-		if (rach_session_on(ue) && !s3_softsim_hold_keep()) break;	/* hold mode: the app is done (lte_ue_hold keep) */
+		if ((rach_session_on(ue) || s3_softsim_texts_on()) && !s3_softsim_hold_keep()) break;	/* hold mode: the app is done (lte_ue_hold keep) */
 		const struct s3_lte_srb1_tx *srb1 = &setup->tx;
 		/* enum ac_gate: no first packet before the Attach Complete is acknowledged (or a cap). */
 		if (dl->udp_at && ue->attach_gate.state == ac_wait) {
@@ -706,7 +706,7 @@ static SDR_NOINLINE bool rach_dl_listen(struct lte_ue *ue, struct rach_setup_upl
 		    (delta >= dl->udp_at || (!hold_poll && srb1->submitted == srb1->length &&
 					     srb1->acknowledged + s3_lte_srb1_owed_bytes(srb1) >= srb1->length))) {
 			dl->udp_at = 0;
-			if (ue->attach_gate.state != ac_acked) rach_repair(ue, setup, dl);
+			if (ue->attach_gate.state != ac_acked && !hold_poll) rach_repair(ue, setup, dl);	/* once: while no packet comes it would leave no time to listen */
 			rach_dl_udp(ue, setup, dl);
 			rach_catch_open(setup, false);
 			continue;
@@ -1158,8 +1158,10 @@ SDR_NOINLINE void rach_dl_session(struct lte_ue *ue, struct rach_setup_uplink *s
 		memset(dl->reply, 0, sizeof(dl->reply)); /* RES */
 		replies++;
 		struct s3_lte_srb1_event follow;
-		bool udp = false;
 		int f = s3_softsim_srb1_followup(&follow, dl->reply, sizeof(dl->reply));
+		/* After a Service Request the bearer comes without an Attach Accept, so no Attach Complete goes. */
+		const bool back = f <= 0 && ev.reply == S3_LTE_REPLY_RECONFIG_COMPLETE && s3_softsim_bearer();
+		bool udp = back;
 		if (f > 0 && (replies < dl_replies || s3_softsim_texts_on())) {
 			unsigned at = dl->tx_count;
 			rach_dl_reply(ue, setup, dl, dl->reply, f, follow.reply, true);
@@ -1178,7 +1180,7 @@ SDR_NOINLINE void rach_dl_session(struct lte_ue *ue, struct rach_setup_uplink *s
 		/* Once per attach: a second Attach Complete must not restart the user plane. */
 		if (udp && !s3_softsim_udp()->tried) {
 			dl->udp_at = (uint16_t)MAX(now + dl_udp_wait_ms, 1);
-			rach_ac_start(ue, setup, dl);
+			if (!back) rach_ac_start(ue, setup, dl);
 		}
 		unsigned more = ev.reply == S3_LTE_REPLY_AUTH_FAILURE ? dl_retry_listen : dl_reply_listen;
 		end = MAX(end, (unsigned)MAX(now, 0) + more);

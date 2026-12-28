@@ -27,6 +27,8 @@ static struct {
 	bool split_done, gone;	/* the bearer's answer went as one byte; the cell let the phone go */
 	long order;
 	long cqi_at;		/* the next request for a CQI report */
+	long user;		/* the last block with user data, up or down */
+	long dead;		/* the bearer is lost from then on, 0: never */
 } w;
 static uint32_t grants;
 /* What the phone's rules are there for, counted by the cell: blocks on burst grants, on a DCI for a block again, on the small
@@ -56,6 +58,7 @@ static void cell_ul(long n, int got)
 	} else if (got == b_msg3 && !ul_lost()) {
 		ta_ul(n, got, false);
 		memset(&w, 0, sizeof(w));
+		if (cfg.stuck && lrand48() % 3 == 0) w.dead = n + cfg.stuck;
 		w.home = (int)(lrand48() % 8);
 		w.small = lrand48() % 2;
 		w.asked = true;
@@ -95,8 +98,11 @@ static void cell_ul(long n, int got)
 				if (!s3_lte_rlc_status_parse(pdu, size, &st) && st.ack_sn == 1 && !st.nacks) w.srb2_end = 0;
 			} else {
 				const bool was = res->attached;
+				if (tower_mac_ul_sdu(c.rx, c.rx_size, TOWER_DRB_LCID, &pdu, &size) == 0 || link_.state != TOWER_ATTACH_ACTIVE) w.user = n;
 				if (tower_mac_ul_wants(c.rx, c.rx_size) & TOWER_UL_DATA) w.open = 0;
-				if (!was || !cfg.false_ack || lrand48() % 100 >= (long)cfg.false_ack) uplink(n / 10);
+				const bool nowhere = w.dead && n > w.dead && tower_mac_ul_sdu(c.rx, c.rx_size, TOWER_DRB_LCID, &pdu, &size) == 0;
+				if (nowhere) ;
+				else if (!was || !cfg.false_ack || lrand48() % 100 >= (long)cfg.false_ack) uplink(n / 10);
 				if (!was && res->attached && !cfg.texts) w.srb2_at = n + 30, w.srb2_end = n + 1000;
 			}
 			if (conn.more) w.burst = n + 45, c.want = true, c.want_at = n + 4;
@@ -122,6 +128,7 @@ static void cell_ul(long n, int got)
 			memcpy(block, small, sizeof(small));
 			c.dl_size = sizeof(small);
 		}
+		if ((block[0] & 0x1fU) == TOWER_DRB_LCID) w.user = n;
 		c.ndi ^= 1;
 		c.dl_from = n + 3 + lrand48() % 5;
 		c.dl_next = c.dl_from + 45;
@@ -147,6 +154,9 @@ static void cell_dl(long n, struct air *a)
 	if (cfg.slip && n > slip_at) origin += slip_at ? 5 * 240.0 : 0, slip_at = n + cfg.slip / 2 + lrand48() % cfg.slip;
 	a->rar = c.rar == n;
 	a->msg4 = c.msg4_from != NO && n >= c.msg4_from && n < c.msg4_until && (n - c.msg4_from) % 8 == 0;
+	static bool dropped;
+	if (cfg.drop && !dropped && link_ms() > cfg.drop) dropped = w.gone = true, conn.phase = 4;	/* over */
+	if (cfg.quiet && link_.state == TOWER_ATTACH_ACTIVE && n > w.user + (long)cfg.quiet) tower_attach_release(&link_);
 	if (w.gone) return;
 	if (ta_dead(n)) {
 		c.want = false;
@@ -315,7 +325,6 @@ int msg3_real_stage_shift_rb_async(int d) { st.shift = d; spend(100); return 0; 
 /* ---- the board and the console ---- */
 int board_xtal_load(int32_t *ppb) { *ppb = cfg.stored; return 0; }
 int board_xtal_store(int32_t ppb) { (void)ppb; return 0; }
-void sdr_sleep_ms(uint32_t ms) { sdr_sleep_us(ms * 1000U); }
 int sdr_console_printf(const char *fmt, ...)
 {
 	char line[400];
@@ -344,12 +353,13 @@ void ue20_cell_done(bool good, bool never) { (void)good; (void)never; }
 void ue20_carrier(int32_t khz) { LTE20_DL_MHZ = (uint16_t)(khz / 1000); }
 
 /* ---- the phone's application and the server behind the core ---- */
-enum kind { DNS, DNS10, UDP, TCP, LONG, IDLE, AGAIN };	/* what a case sends (cfg.sr_hold) */
+enum kind { DNS, DNS10, UDP, TCP, LONG, IDLE, AGAIN, QUIET };	/* what a case sends (cfg.sr_hold) */
 enum { asks_again = 5000, up_queue = 4, window = 5744, segment = 834, page = 12000, request = 200 };
 static struct {
 	enum kind kind;
-	unsigned want, sent, got, links;	/* DNS and UDP packets; links with an address */
+	unsigned want, sent, got, made, links;	/* DNS and UDP packets; links with an address */
 	double at, up_at, down_at;		/* the last packet up, the link's start, the last answer (or the link's start) */
+	double born;				/* QUIET: when the packet sent last was made; the next one 5 to 25 s after it */
 } app;
 static double ms_since(double at) { return (now - at) / MS; }
 static double link_ms(void) { return app.links ? ms_since(app.up_at) : -1; }
@@ -420,8 +430,16 @@ static size_t hold_ul(void *arg, uint8_t *b, size_t cap)
 	if (app.kind == TCP) return tcp_out(&me, b, cap - 40, up_queue * (cap - 40), net.ue_ip, server);
 	if (app.sent > app.got && ms_since(app.at) > asks_again) app.sent = app.got;
 	const unsigned at_once = app.kind == UDP ? up_queue : app.kind == DNS10 ? app.want : 1;
+	if (cfg.texts && app.got == app.want && ms_since(app.at) > 20000) app.want++;	/* a phone at rest gets the cell's texts with its next packet only */
 	if (app.sent == app.want || app.sent - app.got >= at_once) return 0;
-	if (app.kind >= LONG && ms_since(app.at) < (app.kind == IDLE ? 10000 : cfg.shy ? 2000 : 1000) && app.sent) return 0;
+	if (app.kind == QUIET && app.sent == app.got) {	/* a new one; else the last one goes again, or went with an ended link */
+		static double next;
+		if (!next) next = now + 5e3 * MS;
+		if (app.made == app.got) {
+			if (now < next) return 0;
+			app.born = next, app.made++, next += (5e3 + lrand48() % 20000) * MS;
+		}
+	} else if (app.kind >= LONG && ms_since(app.at) < (app.kind == IDLE ? 10000 : cfg.shy ? 2000 : 1000) && app.sent) return 0;
 	if (app.sent == 0) sdr_random_fill(random, sizeof(random));
 	app.at = now;
 	app.sent++;
@@ -446,7 +464,10 @@ static void hold_dl(void *arg, const uint8_t *ip, size_t size)
 {
 	(void)arg;
 	if (app.kind == TCP) tcp_in(&me, ip, size);
-	else app.got += udp_ok(ip, size), app.sent = MAX(app.sent, app.got);	/* a late answer to one asked again */
+	else if (app.kind == QUIET) {
+		if (app.got < app.made) res->wait[app.got++] = (unsigned)ms_since(app.born);
+		app.sent = MAX(app.sent, app.got);
+	} else app.got += udp_ok(ip, size), app.sent = MAX(app.sent, app.got);	/* a late answer to one asked again */
 	res->packets++;
 	app.down_at = now;
 	res->answered |= over();
@@ -488,7 +509,7 @@ static void child(unsigned seed)
 	memcpy(sim.opc, sub.opc, 16);
 	if (lte_ue_start(&config, &ue) != 0 || lte_ue_load_sim(ue, &sim) != 0) _exit(2);
 	app.kind = (enum kind)cfg.sr_hold;
-	app.want = (const unsigned[]){1, 10, 20, 0, 200, 200, 10}[app.kind];
+	app.want = (const unsigned[]){1, 10, 20, 0, 200, 200, 10, ARRAY_SIZE(res->wait)}[app.kind];
 	me = (struct end){.side = 0, .all = request};
 	srv = (struct end){.side = 1};
 	for (; !res->answered && res->tries < max_tries; res->tries++) {
@@ -503,6 +524,8 @@ static void child(unsigned seed)
 	fflush(stdout);
 	_exit(0);
 }
+
+static int by_value(const void *a, const void *b) { return *(const unsigned *)a < *(const unsigned *)b ? -1 : *(const unsigned *)a > *(const unsigned *)b; }
 
 int main(int argc, char **argv)
 {
@@ -534,8 +557,12 @@ int main(int argc, char **argv)
 		{"pinned, and there", false, -20000, -20000, 20, 0, 1.0, 0, 95, .pin = cell_pci},
 		{"pinned, behind a neighbour", false, -20000, -20000, 20, 0, 1.0, 0, 95, .pin = cell_pci, .hidden = true},
 		{"pinned, another one there", false, -20000, -20000, 20, 0, 1.0, 0, 0, .pin = cell_pci + 6},
+		{"10 min, quiet 5 to 25 s", false, -20000, -20000, 20, QUIET, 1.0, 0, 95, .quiet = 10000},
+		{"the same, gone at 33 s", false, -20000, -20000, 20, QUIET, 1.0, 5, 95, .quiet = 10000, .drop = 33000},
+		{"10 min, bearers get stuck", false, -20000, -20000, 20, QUIET, 1.0, 0, 95, .quiet = 10000, .stuck = 10000},
 		{"70 s, the cell goes away", false, -20000, -20000, 20, LONG, 1.0, 0, 0, .pin = cell_pci, .vanish = 20000},
 		{"text messages", false, -20000, -20000, 20, 0, 1.0, 0, 95, .texts = true},
+		{"a text wakes the phone", false, -20000, -20000, 20, 0, 1.0, 0, 95, .quiet = 10000, .texts = true},
 		{"text messages, 10 % lost", false, -20000, -20000, 20, 0, 1.0, 10, 90, .texts = true},
 	};
 	unsigned runs = 12, only = 99, seed0 = 1, failed = 0;
@@ -573,8 +600,11 @@ int main(int argc, char **argv)
 		t[8] += at[0] + at[1] + at[2];
 		if (rel_state >= 0 || getenv("ATTACK")) printf("  release in state %d + %u ms: done in %u runs, read by the phone in %u; after the phone read it: %u cipher calls, %u blocks sent; keys of an earlier sign-in used %u times\n", rel_state, rel_ms, at[3], at[4], at[1], at[0], at[2]);
 		qsort(r, runs, sizeof(*r), by_ms);
-		/* A block the cell lost must be sent again on the same link: at most 1.5 links a run. */
-		const bool ok = !blind && !crashed && !t[8] && !broken && t[0] * 100 >= cfg.min_ok * runs && (!(cfg.false_ack || cfg.moves) || 2 * t[10] <= 3 * runs) && !stuck &&
+		unsigned waits[1000], n = 0;
+		for (unsigned i = 0; i < runs && cfg.quiet; i++) for (unsigned j = 0; j < 40 && n < 1000; j++) if (r[i].wait[j]) waits[n++] = r[i].wait[j];
+		qsort(waits, n, sizeof(*waits), by_value);
+		/* A block the cell lost must be sent again on the same link: at most 1.5 links a run. A release is not seen at all. */
+		const bool ok = !blind && !crashed && !t[8] && !broken && t[0] * 100 >= cfg.min_ok * runs && (!(cfg.false_ack || cfg.moves) || 2 * t[10] <= 3 * runs) && (!(cfg.quiet || cfg.sr_hold == AGAIN) || t[10] <= runs + runs / 8) && !stuck &&
 				claimed <= 3 + e[s_read] / 25;	/* blocks we acknowledged and never read */
 		failed += !ok;
 		printf("%-24s done %u/%u, attached %u, %.2f sign-ins, %.2f links, %u packets down, %u/%u ms, %u crashed%s %s\n", cfg.name, t[0], runs,
@@ -583,6 +613,7 @@ int main(int argc, char **argv)
 		printf("    %u bursts for %u grants, %u late; blocks in a burst %u, asked again %u of %u, small first %u; TA commands %u, "
 		       "acknowledged %u; needless preambles %u; read %u, after %.1f ms, twice %u, acknowledged unread %u\n", t[5], t[4], t[3], e[s_burst], e[s_again],
 		       e[s_repeats], e[s_small], t[6], t[7], e[s_needless], e[s_read], (double)e[s_delay] / MAX(e[s_read], 1U), e[s_twice], claimed);
+		if (n) printf("    from packet to answer: %u ms (middle), %u (9 of 10), %u (longest) of %u\n", waits[n / 2], waits[n * 9 / 10], waits[n - 1], n);
 	}
 	return failed != 0;
 }

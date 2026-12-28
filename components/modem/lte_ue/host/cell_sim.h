@@ -44,6 +44,9 @@ static struct config {
 	bool no_regrant;	/* mhz20: after a NACK no new grant: the block is expected 8 ms on in the same place (36.321 5.4.2.2), as
 				 * phone10_sim's normal cell does; and a missing PUSCH is a NACK */
 	bool texts;		/* text messages both ways, then done */
+	unsigned quiet;		/* mhz20: the cell releases a connection this long (ms) after its last user data */
+	unsigned drop;		/* mhz20: this long (ms) after the first link's start the connection is gone, without a word */
+	unsigned stuck;		/* mhz20: a third of the connections lose their bearer at the cell this long (ms) after their start: its data goes nowhere */
 } cfg;
 
 /* What the child reports. */
@@ -52,6 +55,7 @@ struct result { bool attached, answered; unsigned packets, link_s, reused, tries
 	unsigned stuck, astray;	/* mhz20: links with 15 s and more without an answer; preambles at a wrong frequency */
 	unsigned grants, seen[8], links, broken;	/* mhz20: uplink grants; enum seen; links with an address; wrong bytes */
 	unsigned blind_tx;	/* mhz20: transmissions while the phone's cell is not there */
+	unsigned wait[40];	/* mhz20: ms from a packet's birth to its answer */
 	unsigned ta_sent, ta_acked, ta_dead, acks, blind, false_ack, link_ms; };
 static struct result *res;
 static bool verbose;
@@ -113,6 +117,7 @@ static void spend(double us) { now += us * 240.0; }
 static void cpu(double us) { spend(us * cfg.cost * (0.9 + 0.2 * drand48())); }
 uint64_t sdr_cycles64(void) { now += 30; return (uint64_t)now; }
 void sdr_sleep_us(uint32_t us) { spend(us + 20); }
+void sdr_sleep_ms(uint32_t ms) { sdr_sleep_us(ms * 1000U); }
 void sdr_random_fill(void *buf, size_t len) { for (size_t i = 0; i < len; i++) ((uint8_t *)buf)[i] = (uint8_t)lrand48(); }
 static bool lost(void) { return (unsigned)(lrand48() % 100) < cfg.loss; }
 
@@ -132,10 +137,11 @@ enum { b_none, b_prach, b_msg3, b_pusch, b_sr, b_ack };
 
 static struct tower_link link_;
 static bool ended(void);
+static struct tower_ue known;
 static struct tower_net net = {
 	.plmn = {0x00, 0xf1, 0x10},
 	.ue_ip = {10, 45, 0, 2}, .ip = {10, 45, 0, 1}, .tac = {0, 1}, .mme = {0, 1, 1}, .tmsi = {0xc0, 0, 0, 1},
-	.t3412 = 0xe0, .cipher = true, .apn = "\3lab", .host = "\5tower\3lab",
+	.t3412 = 0xe0, .cipher = true, .apn = "\3lab", .host = "\5tower\3lab", .ues = &known,
 };
 static struct tower_sub sub = {.key = {1, 2, 3}, .opc = {4, 5, 6}, .amf = {0x80, 0}, .sqn = 32, .imsi = "001010000000002"};
 static struct tower_conn conn = {.link = &link_, .net = &net, .subs = &sub, .count = 1};
@@ -157,7 +163,6 @@ static struct {
 
 /* Text messages between the phone's application and the cell's console, one after the other each way, short and long by turns. */
 enum { texts_wanted = 4 };
-static struct tower_ue known;
 static struct nr_box box = {.number = "99910001"};
 static struct { unsigned out, in, asked, console, failed; bool busy; } sms;
 static const char *letters(unsigned k)
@@ -180,14 +185,16 @@ static void console_text(void *arg, unsigned who, const char *to, const char *te
 static void texts_set(struct lte_ue_hold *hold)
 {
 	if (!cfg.texts) return;
-	net.ues = &known;
 	net.post = (struct nr_post){&box, 1, "15550100", console_text, NULL};
 	hold->text_in = phone_text;
 	hold->text_done = phone_done;
 }
-/* At the application's polls. True: all are through. */
+/* At the application's polls. True: all are through. In a case with a release only once the phone rests: a text of ours wakes it. */
 static bool texts_go(void)
 {
+	static bool begun;
+	begun |= !(cfg.release || cfg.quiet) || (link_.state == TOWER_ATTACH_RELEASED && !lte_ue_get()->busy);
+	if (!begun) return false;
 	if (sms.asked < texts_wanted && !box.size) sms.asked += tower_text(&net, "99910001", letters(sms.asked)) == 0;
 	if (sms.out < texts_wanted && !sms.busy) sms.busy = lte_ue_send_text("15550100", letters(sms.out)) == LTE_UE_OK;
 	return sms.out == texts_wanted && sms.in == texts_wanted && sms.console == texts_wanted && !box.size;

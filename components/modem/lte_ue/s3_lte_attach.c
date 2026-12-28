@@ -1,15 +1,33 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "s3_lte_attach.h"
 #include "s3_lte_dl.h"
+#include "s3_lte_sec.h"
 
 #include <errno.h>
 #include <string.h>
+
+/* The RRCConnectionSetupComplete with a NAS message as SRB1's first PDCP PDU. Returns its size or -errno. */
+static int setup_complete(uint8_t transaction, uint8_t plmn_index, const uint8_t *nas, size_t size, uint8_t *pdcp, size_t capacity)
+{
+	if (transaction > 3) return -EINVAL;
+	if (capacity < size + 3 + 5) return -ENOSPC;
+	memset(pdcp, 0, size + 3 + 5);	/* PDCP sequence number 0, MAC-I 0 */
+	uint8_t *out = pdcp + 1;
+
+	/* UPER leaves the NAS length and octets one bit short of alignment; the final zero is padding. */
+	out[0] = 0x20U | (transaction << 1);
+	out[1] = (plmn_index - 1U) << 1;
+	out[2] = (size << 1) | (nas[0] >> 7);
+	for (size_t i = 1; i < size; i++) out[2 + i] = (nas[i - 1] << 1) | (nas[i] >> 7);
+	out[2 + size] = nas[size - 1] << 1;
+	return (int)size + 3 + 5;
+}
 
 int s3_lte_attach_srb1(const struct s3_lte_attach_request *request, uint8_t *pdcp, size_t capacity)
 {
 	const char *digit = request->imsi;
 	const size_t digits = strnlen(digit, 16);
-	if (request->transaction > 3 || digits < 6 || digits > 15 || strspn(digit, "0123456789") != digits) return -EINVAL;
+	if (digits < 6 || digits > 15 || strspn(digit, "0123456789") != digits) return -EINVAL;
 
 	enum { pdn_header = 4, pdn_at = 21 };
 	/* PCO (TS 24.008 10.5.6.3): PPP config protocol, DNS server IPv4 request. */
@@ -44,17 +62,20 @@ int s3_lte_attach_srb1(const struct s3_lte_attach_request *request, uint8_t *pdc
 	const size_t unused = 8U - nas[3];
 	memmove(nas + 12 - unused, nas + 12, size - 12);
 	size -= unused;
-	if (capacity < size + 3 + 5) return -ENOSPC;
-	memset(pdcp, 0, size + 3 + 5);	/* PDCP sequence number 0, MAC-I 0 */
-	uint8_t *out = pdcp + 1;
+	return setup_complete(request->transaction, request->plmn_index, nas, size, pdcp, capacity);
+}
 
-	/* UPER leaves the NAS length and octets one bit short of alignment; the final zero is padding. */
-	out[0] = 0x20U | (request->transaction << 1);
-	out[1] = (request->plmn_index - 1U) << 1;
-	out[2] = (size << 1) | (nas[0] >> 7);
-	for (size_t i = 1; i < size; i++) out[2 + i] = (nas[i - 1] << 1) | (nas[i] >> 7);
-	out[2 + size] = nas[size - 1] << 1;
-	return (int)size + 3 + 5;
+int s3_lte_service_srb1(struct s3_lte_nas_sec *sec, uint8_t transaction, uint8_t *pdcp, size_t capacity)
+{
+	/* Security header type 12, KSI and COUNT, the MAC's last two octets. */
+	uint8_t nas[4] = {0xc7, (uint8_t)(sec->ksi << 5 | (sec->ul_count & 31U))}, mac[4];
+
+	if (sec->state != S3_LTE_NAS_SEC_ACTIVE) return -EKEYREJECTED;
+	int ret = s3_lte_eia2(sec->k_int, sec->ul_count, S3_LTE_NAS_BEARER, S3_LTE_NAS_DIR_UL, nas, 16, mac);
+	if (ret != 0) return ret;
+	memcpy(nas + 2, mac + 2, 2);
+	sec->ul_count = (sec->ul_count + 1U) & 0xffffffU;
+	return setup_complete(transaction, 1, nas, sizeof(nas), pdcp, capacity);
 }
 
 enum { implicit_header = 1, am_header = 2, short_bsr_size = 2, srb1_lcid = 1 };

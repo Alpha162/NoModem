@@ -40,7 +40,10 @@ void s3_softsim_set(const struct s3_softsim_profile *profile);
 bool s3_softsim_loaded(void);
 void s3_softsim_clear(void);
 
-/* Build the initial SRB1 message from the loaded profile. */
+/* The Msg3's RRCConnectionRequest, and with it the choice: attach anew, or come back (s3_softsim_hold_on). */
+void s3_softsim_msg3(uint8_t ccch[6]);
+bool s3_softsim_back(void);	/* this sign-in is a coming back */
+/* Build the initial SRB1 message from the loaded profile: the Attach or the Service Request, as the Msg3 said. */
 int s3_softsim_prepare_attach(uint8_t transaction, uint8_t *out, size_t capacity);
 
 /* Serialized per sequence state; the updated state is persisted before a response is released.
@@ -57,6 +60,7 @@ enum s3_lte_emm_type {
 	S3_LTE_EMM_AUTHENTICATION_RESPONSE = 0x53,
 	S3_LTE_EMM_AUTHENTICATION_REJECT = 0x54,
 	S3_LTE_EMM_IDENTITY_REQUEST = 0x55,
+	S3_LTE_EMM_SERVICE_REJECT = 0x4e,
 	S3_LTE_EMM_AUTHENTICATION_FAILURE = 0x5c,
 	S3_LTE_EMM_SECURITY_MODE_COMMAND = 0x5d,
 	S3_LTE_EMM_SECURITY_MODE_COMPLETE = 0x5e,
@@ -146,6 +150,7 @@ enum {
 	S3_LTE_BEARER_IPV4 = 0x02,	/* ipv4 valid */
 	S3_LTE_BEARER_DNS = 0x04,	/* dns valid (PCO container 0x000d) */
 	S3_LTE_BEARER_SRB2 = 0x08,	/* The reconfiguration added SRB2 */
+	S3_LTE_BEARER_TMSI = 0x10,	/* tmsi valid: a Service Request can bring the bearer back */
 	S3_LTE_BEARER_TEXTS = 0x20,	/* Attached for text messages, too */
 };
 
@@ -153,6 +158,7 @@ struct s3_lte_bearer {
 	uint8_t flags;			/* S3_LTE_BEARER_* */
 	uint8_t ebi, pti, pdn_type;
 	uint8_t ipv4[4], dns[4];
+	uint8_t tmsi[5];		/* S-TMSI (MME code, M-TMSI) of the Attach Accept's GUTI */
 	struct s3_lte_drb drb;		/* From radioResourceConfigDedicated; drb.parsed */
 };
 
@@ -231,6 +237,8 @@ struct s3_lte_srb1_session {
 
 /* A new RRC connection: all cleared, UL SRB1 COUNT starts at 1. nas.sn_id, nas.ue_eea/ue_eia, srb2_tx stay. */
 void s3_lte_srb1_session_start(struct s3_lte_srb1_session *s);
+/* The same for a phone that is attached and comes back: the NAS security context and the bearer's address stay. */
+void s3_lte_srb1_session_back(struct s3_lte_srb1_session *s);
 
 /* Answer one received SRB1 PDCP PDU (deciphered in place): DLInformationTransfer (NAS), SecurityModeCommand
  * (K_eNB, then EEA2 both ways), UECapabilityEnquiry, RRCConnectionReconfiguration (DRB, Attach Accept; Attach

@@ -35,11 +35,12 @@ enum {
 	reuse_looks = 3,                       /* more looks with one staged frame, 10 ms apart */
 	open_wait_sf = 40,
 	harq_sf = 48, /* the eNB asks for a block at most five times, 8 ms apart */
-	poll_ms = 200, poll_max = 24, /* unconfirmed bearer data: a poll this often; so many without a word from the cell end the link */
+	poll_ms = 200, stuck_ms = 5000, /* unconfirmed bearer data: a poll this often; so long without a step on (lab: 9 of 10 in 1.5 s, all in 2.3) ends the link */
 	there_sf = 2000, /* no two looks in a row with a good PCFICH (scrambled by the cell's number) this long: our cell is not heard */
 	knock_max = 8, /* knocks in a row without a DCI for us: then a new sign-in; when: s3_lte_knock_due (as at 10 MHz) */
 	gone_max = 3,  /* Msg3s in a row that a cell in reach (RARs read) leaves unanswered: it has let us go, the release was missed */
 	sign_in_ms = 10000, /* from the Msg4 to the bearer at most */
+	back_ms = 5000,     /* ... after a Service Request (T3417, 24.301 table 10.2.1) */
 	mac_max = 80,
 	rapid = 10, /* our preamble: the one PRACH waveform in flash */
 	/* While a packet's answer is due, captures walk our last PUSCH + 4, 5, 6 (mod 8), where the eNB mostly puts its
@@ -102,9 +103,8 @@ static struct {
 	uint32_t dl_aim;   /* a subframe to capture: a copy of a block whose DCI a control look saw */
 	uint32_t order_at; /* a PDCCH order for us seen (the eNB lost our timing) */
 	uint8_t dl_turns, w_phase;
-	uint32_t poll_sf;  /* the last poll, and the polls since the cell last confirmed bearer data */
+	uint32_t poll_sf, open_sf; /* the last poll; when the cell last confirmed bearer data, or had it all */
 	uint16_t poll_acked;
-	uint8_t polls;
 	bool status_last;  /* the bearer's last block was a STATUS: waiting data goes before the next one */
 	uint16_t q_end;    /* the packet fully sent (ms): the reply watch runs from here */
 	bool idle;         /* it is answered, and nothing coming down is unfinished */
@@ -613,14 +613,16 @@ static void answer(struct rach_dl_state *dl, uint32_t sf)
 	size_t size = 0;
 	int n = 0;
 
-	if (a.cur == &a.srb2 || a.tx.submitted < a.tx.length) return;
-	if (a.follow) {
+	/* The Release, SRB1's one RRC message of two octets, is read though our last answer still waits: nobody grants it any more. */
+	uint8_t *pdu = s3_lte_srb1_rx_peek(&dl->rx, &size);
+	const bool release = pdu != NULL && size == 1U + 2U + 4U;
+
+	if (!release && (a.cur == &a.srb2 || a.tx.submitted < a.tx.length)) return;
+	if (a.follow && !release) {
 		if (open_blocks(&a.tx) && sf < a.open_until) return;
 		n = s3_softsim_srb1_followup(&ev, dl->reply, sizeof(dl->reply));
 		a.follow = false;
 	} else {
-		uint8_t *pdu = s3_lte_srb1_rx_peek(&dl->rx, &size);
-
 		if (pdu == NULL) n = s3_softsim_text(dl->reply, sizeof(dl->reply)); /* a text of ours, if one is due */
 		else n = s3_softsim_answer_srb1(pdu, size, &ev, &msg, &auth, dl->reply, sizeof(dl->reply));
 		s3_lte_srb1_rx_pop(&dl->rx);
@@ -886,14 +888,15 @@ static void reply_watch(uint32_t sf)
 		if (a.stage < st_reply) a.dl_turns = dl_turns_query;
 		s3_lte_up_watch(up, ms);
 	}
+	/* The bearer is lost at the cell (its maxRetxThreshold, 36.322 5.2.1): only a new connection brings it back. */
+	if (up->acked_sn != a.poll_acked || up->acked_sn == drb->next_sequence) a.open_sf = sf;
+	else if (sf > a.open_sf + stuck_ms) up->holes++;
 	/* Its poll here, its early NACK in status(), its resends below. */
 	if (up->acked_sn != a.poll_acked || drb->submitted < drb->length) {
 		a.poll_acked = up->acked_sn;
-		a.polls = 0;
 		a.poll_sf = sf;
 	} else if (sf > a.poll_sf + poll_ms && s3_lte_up_poll_again(up) == 0) {
 		a.poll_sf = sf;
-		if (++a.polls >= poll_max) up->holes++; /* maxRetxThreshold: the bearer is lost (36.322 5.2.1) */
 	}
 	if (drb->retx != NULL && (drb->retx->queued != 0U) != drb->retx->armed) {
 		s3_lte_srb1_resend_arm(drb, drb->retx->queued != 0U);
@@ -997,7 +1000,7 @@ static void session(struct rach_dl_state *dl)
 		if (a.heard + live_sf > sf) a.failed = a.gone = 0;
 		if (a.over || !s3_softsim_hold_keep()) break;
 		if (a.up ? s3_softsim_udp()->holes || a.failed >= knock_max || a.gone >= gone_max :
-			 ms_of(sf) >= sign_in_ms) break;
+			 ms_of(sf) >= (s3_softsim_back() ? back_ms : sign_in_ms)) break;
 		answer(dl, sf);
 		if (a.released) break; /* the keys are gone: nothing more on this link */
 		link_start(sf);
@@ -1360,7 +1363,7 @@ static int access20(uint8_t *block, size_t cap)
 {
 	struct lte20_control control = {0};
 	struct esp_sdr_rar rar = {0};
-	uint8_t ccch[ESP_SDR_MSG3_CCCH_BYTES], random_id[5];
+	uint8_t ccch[ESP_SDR_MSG3_CCCH_BYTES];
 	uint32_t tx_sf = 0;
 	int length, ret = -ENOMSG;
 
@@ -1383,11 +1386,7 @@ static int access20(uint8_t *block, size_t cap)
 	if (ret == 0) ret = preamble ? phy10_prach_prepare(lte_ue_get(), lte20_sib2.root, lte20_sib2.zcz, rapid) : -ENODEV;
 	if (ret == 0) ret = lte20_tune_all(&a.rest); /* the uplink is known now */
 	if (ret != 0) return ret;
-	uint32_t seed[2];
-
-	sdr_random_fill(seed, sizeof(seed));
-	memcpy(random_id, seed, sizeof(random_id));
-	esp_sdr_msg3_request(ccch, random_id);
+	s3_softsim_msg3(ccch);
 	reach(st_prach);
 	ret = rach20(ccch, block, cap, &rar, &tx_sf);
 	if (rar.temp_crnti == 0U) return ret != 0 ? ret : -ENOMSG;
