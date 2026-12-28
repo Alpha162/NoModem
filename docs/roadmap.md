@@ -41,7 +41,7 @@ antenna and a PC are enough.
 | Ping and DNS answered over the radio | works with one Android phone |
 | Internet through a PC (`scripts/lab/internet.py`) | works with one Android phone, about 6 kB/s down and 4 kB/s up |
 | Text messages, back from idle | work with one Android phone, over a cable |
-| Our own S3 phone on our own cell | works over a cable with a special build of the cell (smaller uplink grants, three copies of each block): one link of 12 minutes, 1449 of 1450 requests answered; not in the standard build yet |
+| Our own S3 phone on our own cell | works over a cable with two build options of the cell ([how to](getting-started.md)): sign-in, name lookups, text messages both ways, back from idle; earlier one link of 12 minutes |
 
 ## 5G (`apps/nr_cell`, `apps/nr_phone`, lab only)
 

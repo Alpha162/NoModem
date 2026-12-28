@@ -4,9 +4,10 @@
  * counter, whose crystal is off; a decode costs CPU time and works only when the capture holds the subframe and the
  * FFT start is right. Two cells, both with the tower's core (tower_conn.c) behind them:
  *   tower   the project's S3 tower (enb_m4.c): RAR at +9, Msg4 in subframe 5 of four frames from Msg3 + 33, one uplink
- *           grant per SR (or polled downlink block) in subframe 2, two or three frames later, no PHICH, downlink blocks
- *           in subframe 5, pilots in symbols 0 and 4 of subframe 9; of a quiet connection's subframes 1 two in five
- *           listen for preambles
+ *           grant per SR (or polled downlink block) in subframe 2, one to three frames later, and a PHICH ACK for its
+ *           block in every frame, block or not; before the first block an SR is heard for three frames after the Msg4
+ *           only; downlink blocks in subframe 5, pilots in symbols 0 and 4 of subframe 9; of a quiet connection's
+ *           subframes 1 two in five listen for preambles
  *   normal  RAR at +4 or +5, Msg4 four subframes after Msg3, grants unasked and 3 to 8 ms after an SR, 8 ms HARQ
  *           with PHICH; its runs end when the core has the Attach Complete (they compare two versions of the phone)
  * Usage: phone10_sim [-v] [g<bytes of the tower's grant: 173, 69 or 41>] [p<pings a link must answer: 1>] [z<their bytes: 36>] [runs]. Each run is a cold start in a process of its own. Exit nonzero on failure. */
@@ -60,7 +61,7 @@ static void tower_ul(long n, int got)
 	}
 	if (c.want && c.grant == NO) {
 		c.want = false;
-		c.grant = tower_conn_grant_frame((uint32_t)MAX(f + 2, c.msg4_until), (uint32_t)c.last_grant);
+		c.grant = tower_conn_grant_frame((uint32_t)MAX(f + (c.wake ? 2 : 1), c.msg4_until), (uint32_t)c.last_grant);
 	}
 	if (c.wake && c.grant == NO && c.msg3 < f && tower_conn_live(&conn) && f >= MAX(c.dl_until, c.msg4_until) &&
 	    (c.dl_size = tower_conn_dl(&conn, (uint32_t)f, block)) > 0) {
@@ -78,6 +79,7 @@ static void tower_dl(long n, struct air *a)
 	const long f = n / 10;
 	const int sf = (int)(n % 10);
 	a->rar = c.rar == n;
+	if (sf == 0) a->phich = 1, a->phich_rb = 20;
 	if (sf == 2 && c.grant == f) {
 		a->dci0 = true;
 		a->grant = (struct esp_sdr_ul_grant){.riv = 50 * 7 + 20, .cce = 8, .aggregation = 8,
@@ -209,7 +211,8 @@ int esp_sdr_ul_grant_from_capture_until(const uint32_t *w, int n, int start, int
 					struct esp_sdr_ul_grant *g, uint32_t deadline)
 {
 	const struct air *a = see(w, n, start, subframe, false);
-	if (a && a->dci0 && rnti == RNTI && !lost()) { cpu(1100); *g = a->grant; return 1; }
+	/* With a deadline the exact words only: 62 % of the tower's grants on the board, all with the soft search. */
+	if (a && a->dci0 && rnti == RNTI && !lost() && !(cfg.tower && deadline && lrand48() % 100 >= 62)) { cpu(1100); *g = a->grant; return 1; }
 	const bool pcfich = a && (!cfg.tower || lively(sf_at(caps[w[0] & 255U].t0 + LAT + start * 15.625)));
 	cpu(!pcfich ? 700 : deadline ? 1300 : 2200);
 	return !pcfich ? -ENOMSG : deadline ? -ESTALE : 0;
@@ -362,23 +365,23 @@ int main(int argc, char **argv)
 {
 	static const struct config all[] = {
 		/* name, tower, crystal, stored, SI window, SR hold, decode time, loss %, least % answered (normal: attached) */
-		{"tower, crystal -20 ppm", true, -20000, -20000, 10, 10, 1.0, 0, 95},
-		{"tower, stored value 3.2 ppm off", true, -20000, -23200, 10, 10, 1.0, 0, 95},
-		{"tower, SI window 2 ms", true, -20000, -20000, 2, 10, 1.0, 0, 95},
-		{"tower, 25 % of the blocks lost", true, -20000, -20000, 10, 10, 1.0, 25, 80},
-		{"tower, decodes 1.4 x slower", true, -20000, -20000, 10, 10, 1.4, 10, 80},
-		{"tower, decodes 0.6 x", true, -20000, -20000, 10, 10, 0.6, 10, 80},
-		{"tower, SR heard for 3 frames only", true, -20000, -20000, 10, 3, 1.0, 10, 0},
+		{"tower, crystal -20 ppm", true, -20000, -20000, 10, 3, 1.0, 0, 95},
+		{"tower, stored value 3.2 ppm off", true, -20000, -23200, 10, 3, 1.0, 0, 95},
+		{"tower, SI window 2 ms", true, -20000, -20000, 2, 3, 1.0, 0, 95},
+		{"tower, 25 % of the blocks lost", true, -20000, -20000, 10, 3, 1.0, 25, 80},
+		{"tower, decodes 1.4 x slower", true, -20000, -20000, 10, 3, 1.4, 10, 80},
+		{"tower, decodes 0.6 x", true, -20000, -20000, 10, 3, 0.6, 10, 80},
+		{"tower, SR heard for 40 frames", true, -20000, -20000, 10, 40, 1.0, 10, 95},
 		{"normal, crystal -10 ppm", false, -10000, -10000, 20, 0, 1.0, 0, 95},
 		{"normal, crystal -6 ppm", false, -6000, -6000, 20, 0, 1.0, 0, 95},
 		{"normal, crystal -20 ppm", false, -20000, -20000, 20, 0, 1.0, 0, 95},
 		{"normal, 15 % of the blocks lost", false, -10000, -10000, 20, 0, 1.0, 15, 80},
-		{"tower, released, and back", true, -20000, -20000, 10, 10, 1.0, 0, 95, .release = true},
+		{"tower, released, and back", true, -20000, -20000, 10, 3, 1.0, 0, 95, .release = true},
 		{"normal, released, and back", false, -10000, -10000, 20, 0, 1.0, 0, 95, .release = true},
-		{"tower, text messages", true, -20000, -20000, 10, 10, 1.0, 0, 95, .texts = true},
-		{"tower, texts, 10 % lost", true, -20000, -20000, 10, 10, 1.0, 10, 90, .texts = true},
+		{"tower, text messages", true, -20000, -20000, 10, 3, 1.0, 0, 95, .texts = true},
+		{"tower, texts, 10 % lost", true, -20000, -20000, 10, 3, 1.0, 10, 90, .texts = true},
 		{"normal, text messages", false, -10000, -10000, 20, 0, 1.0, 0, 95, .texts = true},
-		{"tower, a text wakes the phone", true, -20000, -20000, 10, 10, 1.0, 0, 95, .release = true, .texts = true},
+		{"tower, a text wakes the phone", true, -20000, -20000, 10, 3, 1.0, 0, 95, .release = true, .texts = true},
 		{"normal, a text wakes the phone", false, -10000, -10000, 20, 0, 1.0, 0, 95, .release = true, .texts = true},
 		{"normal, texts, 15 % lost", false, -10000, -10000, 20, 0, 1.0, 15, 80, .texts = true},
 	};

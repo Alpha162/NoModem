@@ -81,15 +81,15 @@ struct lte_ue {
 		uint8_t dci[4], nack[4];
 	} nar_votes;
 	/* Kept across attempts. rar: prach_rar_first(). msg4_at: the last Msg4 DCI's subframe + 1. raster: an eNodeB that
-	 * grants once per SR, in one subframe of every frame, and leaves a missed grant unanswered: that grant, its
-	 * subframe, the silent SRs left until it is forgotten (0: none). */
+	 * grants once per SR, in one subframe of every frame, and leaves a missed grant unanswered or ACKs it: that grant,
+	 * its subframe, the silent SRs left until it is forgotten (0: none); turn: where the next search for it begins. */
 	struct {
 		uint8_t at, misses;
 	} rar;
 	uint8_t msg4_at;
 	struct {
 		struct esp_sdr_ul_grant grant;
-		uint8_t subframe, left;
+		uint8_t subframe, left, turn;
 	} raster;
 	/* Per sign-in: new RACHes after the first, and whether the last try ended dead. */
 	struct {

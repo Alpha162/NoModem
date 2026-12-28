@@ -44,7 +44,7 @@ phone and as the cell. This is where it stands today:
 | **Find the network** | ⬜ | ⬜ | ✅ | ✅ | ✅ | ✅ |
 | **Sign in with a SIM** | ⬜ | ⬜ | ✅ | ✅ | 🟡 | ✅ |
 | **Get data** | ⬜ | ⬜ | ✅ | ✅ | ⬜ | ✅ |
-| **SMS (send, receive)** | ⬜ | ⬜ | ⬜ | ✅ | ⬜ | ✅ |
+| **SMS (send, receive)** | ⬜ | ⬜ | 🟡 | ✅ | ⬜ | ✅ |
 | **Phone call** | ⬜ | ⬜ | ⬜ | ⬜ | 🟡 | 🟡 |
 | **All features** | **0 %** | **0 %** | **77 %** | **79 %** | **14 %** | **80 %** |
 
@@ -68,7 +68,7 @@ phone and as the cell. This is where it stands today:
 | IP address | ✅ | ✅ | 🟡 | ✅ |
 | Ping and DNS | ✅ | ✅ | 🟡 | ✅ |
 | Internet (UDP, TCP) | ✅ | ✅ | ⬜ | ✅ |
-| SMS | ⬜ | ✅ | ⬜ | ✅ |
+| SMS | 🟡 | ✅ | ⬜ | ✅ |
 | Phone calls | ⬜ | ⬜ | 🟡 | 🟡 |
 | Comes back after a lost link | ✅ | ✅ | 🟡 | ✅ |
 | Stable for 10 minutes | 🟡 | ✅ | 🟡 | ✅ |
@@ -79,7 +79,7 @@ phone and as the cell. This is where it stands today:
 
 - **4G phone:** on a lab's 20 MHz base station the example passed all its steps in 10 of 10 runs. Over longer times links still end
   now and then and the phone signs in again: 90 % of 299 name lookups were answered. The 10 MHz code changed a lot since its
-  last run on a lab's cell. Text messages work in the simulation; no board has shown them yet.
+  last run on a lab's cell. Text messages work between our own phone and our own cell only.
 - **4G cell:** one Android phone at a time, about 6 kB/s down and 4 kB/s up; 600 of 600 pings in 10 minutes. Text messages go
   both ways, also when the phone was idle.
 - **5G phone:** on two tries a lab's network refused our card before the SIM check. On our own cell everything up to a test

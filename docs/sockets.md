@@ -67,7 +67,7 @@ event handler.
 | `lte_netif_has_sim()` | True when a SIM is loaded. | none |
 | `lte_netif_start(lte)` | Brings the radio up (tens of ms), then signs in and keeps signing in on its own task. | `ESP_ERR_INVALID_STATE` already started or no SIM; `ESP_ERR_NOT_ALLOWED` transmit not allowed; `ESP_ERR_NO_MEM`; `ESP_FAIL` radio did not come up; `ESP_ERR_INVALID_ARG` not an LTE interface |
 | `lte_netif_stop(lte)` | Ends the link and stops; `LTE_EVENT_STOPPED` follows (usually within 2 s). | none |
-| `lte_netif_send_text(number, text)` | Sends a text message, at most 160 letters, on this link or the next one; `LTE_EVENT_TEXT_DONE` follows. Needs `texts = true` in the config. Not tried on boards yet. | `ESP_ERR_INVALID_ARG` too long or no `texts`; `ESP_ERR_INVALID_STATE` the last one is not done |
+| `lte_netif_send_text(number, text)` | Sends a text message, at most 160 letters, on this link or the next one; `LTE_EVENT_TEXT_DONE` follows. Needs `texts = true` in the config. Tried on our own cell only. | `ESP_ERR_INVALID_ARG` too long or no `texts`; `ESP_ERR_INVALID_STATE` the last one is not done |
 | `lte_netif_stats(&out)` | Packet and sign-in counters. | none |
 
 ## Events

@@ -277,8 +277,8 @@ idf.py set-target esp32s3
 idf.py build flash
 ```
 
-This standard build is made for a normal phone. Our own S3 phone (`apps/lte_sockets`) cannot sign in to it yet: that
-worked only with a special lab build of the cell ([Roadmap](roadmap.md)).
+This standard build is made for a normal phone. For our own S3 phone (`apps/lte_sockets`) the cell needs two more options in
+its build: `export TOWER_DEFS="M4_MSG3_THIRD=1;M4_SI_WINDOW=1"`.
 
 Without `CELL_TOWER_LAB=1` the board refuses to start the cell. Set it before the first `set-target`, in a new build
 folder. The cell stops by itself after 30 minutes; reset the board and start it again for more.
