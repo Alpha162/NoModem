@@ -34,19 +34,6 @@ float *scan_work[2];
 static float *g_x0, *g_x1;			/* a burst at 1 MS/s, both phases */
 static const float raster_half_hz = 50000.0f;
 
-/* TDD bands the S3 tunes, first match wins: 38 (2570-2620) lies inside 41 and is named when it fits. A TDD cell
- * at 2625 MHz is band 41, not the FDD band 7 that shares the frequency. */
-static const struct { uint8_t band; uint16_t lo, hi; } tdd_bands[] = {
-	{34, 20100, 20250}, {39, 18800, 19200}, {40, 23000, 24000}, {38, 25700, 26200}, {41, 24960, 26900},
-};
-
-static int scan_band_tdd(int32_t khz)
-{
-	for (size_t i = 0; i < sizeof(tdd_bands) / sizeof(tdd_bands[0]); i++)
-		if (khz >= tdd_bands[i].lo * 100 && khz <= tdd_bands[i].hi * 100) return tdd_bands[i].band;
-	return 0;
-}
-
 int scan_init(float *mem)
 {
 	/* The FFT's vector loads drop the low address bits. */
