@@ -11,7 +11,7 @@ antenna and a PC are enough.
 | SIB1 details for 5 MHz cells (and 3 / 1.4 MHz) | 15 MHz done (lte20 at 75 PRB); today `details: 10, 15 and 20 MHz cells only for now`; the any-cell tables already cover 6-100 PRB | good first issue |
 | SIB1 for 1-port cells | 2- and 4-port cells (SFBC-FSTD) done; 1-port cells show `details: 2- and 4-port cells only for now` | good first issue |
 | Weak cells: MIB over several frames | One frame today: cells below about -4 dB SNR show `no MIB (weak?)` | |
-| TDD cells | Found and named today (`TDD: not supported`); MIB/SIB1 need the TDD subframe layout | |
+| TDD cells | MIB of TDD cells (normal CP) done, SIB1 of 15 and 20 MHz ones too, with the UL/DL configuration. 10 MHz TDD cells: no SIB1 yet (the 50 PRB decoder knows FDD's DCI 1A size only). Extended CP: not supported | |
 | Extended cyclic prefix | Rare; detection is weak today and there are no details | |
 | 5G NR: SIB1 and the operator name | `nr` finds 5G cells and reads the MIB today (new, little tested). The 5G phone (`apps/nr_phone`) reads SIB1 already; the scanner does not use that code yet | |
 | More bands | Only what the S3 radio tunes to (1840-2690 MHz in parts); a board that reaches more, or a report of what yours reaches | good first issue (board report) |

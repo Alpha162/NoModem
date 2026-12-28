@@ -35,6 +35,9 @@ struct lte_regs {
 };
 /* MIB's PHICH resource (0..3: Ng 1/6, 1/2, 1, 2) and duration. 0 or -1. */
 int lte_regs_make(int pci, int nprb, int phich_res, bool phich_ext, struct lte_regs *out);
+/* The same for a subframe with phich_m x N_group PHICH groups (36.211 table 6.9-1's m_i: TDD 0, 1 or 2; FDD 1). The
+ * phich table needs room for phich_m x N_group groups. 0 or -1. */
+int lte_regs_make_m(int pci, int nprb, int phich_res, bool phich_ext, int phich_m, struct lte_regs *out);
 
 /* The REG tables of a 50 PRB cell (normal CP, esp_sdr_dl_set_ports()), needed by every control channel decoder: MIB's PHICH
  * resource (0..3: Ng 1/6, 1/2, 1, 2) and duration. 0 or -1. */
