@@ -7,7 +7,7 @@ here=$(cd "$(dirname "$0")" && pwd); cell=$here/..; repo=$(cd "$here/../../../..
 uicc=$repo/third_party/onomondo-uicc; ss=$uicc/src/softsim; out=${OUT:-$here/build}; mkdir -p "$out/inc/freertos" "$out/inc/driver" "$out/inc/soc"; cd "$out"
 for f in sdr_os esp_heap_caps esp_phy_init esp_random esp_system esp_timer driver/temperature_sensor soc/rtc freertos/FreeRTOS freertos/task; do echo '#include "board.h"' > inc/$f.h; done
 : > inc/sdkconfig.h; : > inc/esp_attr.h
-python3 "$cell/gen_dl20.py" dl.S; python3 "$umts/gen_k9.py" .
+python3 "$cell/gen_dl20.py" dl.S; python3 "$umts/gen_k9.py" .; python3 "$cell/gen_code.py" code.c
 flags="-O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-pointer-sign -fno-strict-aliasing -D_GNU_SOURCE -DCONFIG_USE_SYSTEM_HEAP -Iinc -I$here -I$cell -I$umts/include -I$ue
  -I$c/common/sms/include -I$c/common/esp_sdr/include -I$c/common/board_xtal/include -I$c/common/lte_phy -I$c/common/lte_sec/include -I$c/modem/lte_ue -I$c/tower/core -I$c/tower/enb/pie/host -I$uicc/include -I$ss"
 host="-DTOWER_HOST=1 -DS3_LTE_RLC_SDU_BYTES=578 -DUMTS_PDUS=128"	# as in the firmware
@@ -19,8 +19,9 @@ ear="$cell/ear_prach.c $cell/ear_rach.c $cell/ear_rec.c"; pie="-DPIE_S=\"dl.S\" 
 {
 for turns in 1 0; do cc $flags $host -DUMTS_TURNS=$turns -fsanitize=address,undefined -fno-sanitize-recover=all "$here/chain.c" $core $umts/umts_ue.c $layers -lm -o chain$turns; done
 board="$flags -m32 -msse2 -mfpmath=sse $here/board.c"
-cc $board $host -DUMTS_TURNS=1 -DCONFIG_UMTS_CELL_ALLOW_TX=1 "$repo/apps/umts_cell/main/cell.c" $core $ear $layers $pie -lm -o cell
+cc $board $host -DUMTS_TURNS=1 -DCONFIG_UMTS_CELL_ALLOW_TX=1 "$repo/apps/umts_cell/main/cell.c" code.c $core $ear $layers $pie -lm -o cell
 for v in c pie; do cc $flags -m32 $([ $v = c ] || echo -DESP_PLATFORM -DIRAM_ATTR= -DDRAM_ATTR= -I.) "$here/viterbi_test.c" "$umts/wcdma.c" "$c/tower/enb/pie/host/pie_emu.c" -lm -o viterbi_$v; done
+cc $flags "$here/code_test.c" code.c "$cell/ear_prach.c" "$umts/wcdma.c" -lm -o code_test
 cc $board -DUMTS_TURNS=0 "$here/gen.c" "$cell/wcdma_dl.c" "$cell/wcdma_sysinfo.c" "$ue/umts_tx.c" "$umts/wcdma.c" $pie -lm -o gen
 cc $board "$repo/apps/umts_cell/main/ear.c" $ear "$cell/ear_sync.c" "$cell/ear_dch.c" "$umts/dch.c" "$umts/wcdma_rx.c" "$umts/wcdma.c" -lm -o ear
 cc $board -DCONFIG_UMTS_PHONE_ALLOW_TX=1 "$repo/apps/umts_phone/main/app_main.c" "$ue/umts_tx.c" "$ue/umts_fire.c" "$umts/wcdma_rx.c" "$umts/umts_ue.c" $layers -lm -o phone
@@ -33,6 +34,7 @@ done
 echo "=== the decoder's vector code against plain C"
 ./viterbi_c > viterbi_c.log; ./viterbi_pie > viterbi_pie.log; echo "  $(grep -c good viterbi_c.log) of $(grep -c rate viterbi_c.log) blocks good"
 cmp viterbi_c.log viterbi_pie.log || fail "not the same"
+./code_test || fail "the random access code of gen_code.py is not that of ear_code_init()"
 two() { rm -f cable; name=$1; shift; "$@" > "$name.log" 2>&1 & other; wait; }	# two boards on one cable: "$@", and other()
 last() { grep "$1" "$2" | tail -1 | sed 's/^/  /'; }
 card="999700000000001 465b5ce8b199b49faa5f0a2ee238a6bc cd63cb71954a9f4e48a5994e37a02baf"	# made up: keys of TS 35.208 test set 1

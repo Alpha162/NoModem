@@ -34,9 +34,10 @@ static union {
 	struct ear_work wk;
 	struct {
 		uint8_t rec[41000];         /* with the driver's third bank a ring of 20 ms */
-		union { int32_t e[1024 * EAR_SEGS + 40]; struct ear_msg msg; struct ear_dch dch; };
+		union { int32_t e[1024 * EAR_SEGS + 40]; struct { struct ear_sym sym; struct ear_desk desk; }; uint8_t trace[EAR_TRACE] __attribute__((aligned(16))); struct ear_dch dch; };
 	} live;
 } u;
+static struct ear_msg msg;
 static struct ear_code *code;
 static struct ear_rec *rec;
 static uint32_t *zi, *zq;               /* a frame of the cell's scrambling code */
@@ -155,9 +156,9 @@ static void message(void)
 		if (hit.ratio > best.ratio) best = hit, at = p + 0.5 * hit.at * chip, found = k;
 	}
 	int s = 0;
-	if (best.ratio > EAR_KNOCK) for (; s < EAR_SLOTS && come(at + (WCDMA_MSG_AT + 2560.0 * (s + 1)) * chip + 2.0); s++) ear_rach_slot(code, rec, at + WCDMA_MSG_AT * chip, chip, best.sig, s, &u.live.msg);
-	if (s == EAR_SLOTS && ear_rach_end(&u.live.msg)) {
-		say('r', u.live.msg.block, (unsigned)u.live.msg.size / 8U);
+	if (best.ratio > EAR_KNOCK) for (; s < EAR_SLOTS && come(at + (WCDMA_MSG_AT + 2560.0 * (s + 1)) * chip + 2.0); s++) ear_rach_slot(code, rec, at + WCDMA_MSG_AT * chip, chip, best.sig, s, &u.live.sym, &u.live.desk);
+	if (s == EAR_SLOTS && (ear_rach_soft(&u.live.sym, &msg), ear_rach_end(&msg, u.live.trace))) {
+		say('r', msg.block, (unsigned)msg.size / 8U);
 		/* the phone's time is the cell's: the slots are set by it (half of what it says, less the phone's own 0.25 chips) */
 		const float late = (float)((at - slot_at(found)) / chip);
 		cell.t += (uint64_t)(int64_t)lround(0.5 * ((double)late - 0.25) * CHIP), chips = 0.5f * late + 0.125f;
