@@ -23,7 +23,7 @@ antenna and a PC are enough.
 | Item | Status |
 |---|---|
 | 20 MHz: sockets, with the same API | work: 10 of 10 runs of the example on a lab's cell |
-| 20 MHz: links that last | links still end now and then, then the phone signs in again; 90 % of name lookups answered over 10-minute runs |
+| 20 MHz: links that last | address kept through 8 of 10 runs of 10 minutes, 363 of 379 name lookups answered; open: a rare crash, and a faster first answer after a quiet time (about 3 s) |
 | 20 MHz: faster downloads | open; the phone cannot answer a data block in time, so what it misses comes again only later |
 | Longer links (no reconnect every minute) | built, being tested |
 | Faster uplink | |
