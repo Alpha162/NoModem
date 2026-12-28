@@ -23,7 +23,7 @@ antenna and a PC are enough.
 | Item | Status |
 |---|---|
 | 20 MHz: sockets, with the same API | work: 10 of 10 runs of the example on a lab's cell |
-| 20 MHz: links that last | links still end now and then, then the phone signs in again; 90 % of name lookups answered over 10-minute runs |
+| 20 MHz: links that last | address kept through 8 of 10 runs of 10 minutes, 363 of 379 name lookups answered; open: a rare crash, and a faster first answer after a quiet time (about 3 s) |
 | 20 MHz: faster downloads | open; the phone cannot answer a data block in time, so what it misses comes again only later |
 | Longer links (no reconnect every minute) | built, being tested |
 | Faster uplink | |
@@ -40,7 +40,8 @@ antenna and a PC are enough.
 | Several phones at a time | tried in the lab with two phones; one of them still loses requests, so it is not in this code |
 | Ping and DNS answered over the radio | works with one Android phone |
 | Internet through a PC (`scripts/lab/internet.py`) | works with one Android phone, about 6 kB/s down and 4 kB/s up |
-| Our own S3 phone on our own cell | works over a cable with a special build of the cell (smaller uplink grants, three copies of each block): one link of 12 minutes, 1449 of 1450 requests answered; not in the standard build yet |
+| Text messages, back from idle | work with one Android phone, over a cable |
+| Our own S3 phone on our own cell | works over a cable with two build options of the cell ([how to](getting-started.md)): sign-in, name lookups, text messages both ways, back from idle; earlier one link of 12 minutes |
 
 ## 5G (`apps/nr_cell`, `apps/nr_phone`, lab only)
 

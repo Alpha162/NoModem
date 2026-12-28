@@ -277,8 +277,8 @@ idf.py set-target esp32s3
 idf.py build flash
 ```
 
-This standard build is made for a normal phone. Our own S3 phone (`apps/lte_sockets`) cannot sign in to it yet: that
-worked only with a special lab build of the cell ([Roadmap](roadmap.md)).
+This standard build is made for a normal phone. For our own S3 phone (`apps/lte_sockets`) the cell needs two more options in
+its build: `export TOWER_DEFS="M4_MSG3_THIRD=1;M4_SI_WINDOW=1"`.
 
 Without `CELL_TOWER_LAB=1` the board refuses to start the cell. Set it before the first `set-target`, in a new build
 folder. The cell stops by itself after 30 minutes; reset the board and start it again for more.
@@ -312,6 +312,9 @@ python3 scripts/lab/internet.py /dev/ttyACM0
 
 The phone then reaches what the computer reaches: slowly, about 6 kB/s down and 4 kB/s up. Nobody reaches the phone from
 outside. Ctrl-C ends it.
+
+**Text messages.** Type `t 99910001 Hello` in that program: the text goes to the first card's phone, `99910002` is
+the second card's. What a phone sends to `15550100` appears there; texts between the two cards work, too. Nothing leaves the cell.
 
 ## The 5G cell and phone
 

@@ -102,7 +102,9 @@ struct esp_sdr_rrc_setup_sr {
 	uint8_t cqi_aperiodic;       /* cqi-ReportModeAperiodic + 1 (5: mode 3-1), 0 none */
 	uint16_t beta;               /* betaOffset-ACK, -RI, -CQI-Index, 4 bits each */
 	uint16_t t_poll_ms;          /* SRB1 t-PollRetransmit */
+	uint8_t wait_s;              /* waitTime of an RRCConnectionReject */
 };
+/* 1: *sr is the RRCConnectionSetup for the request; 0: another phone's; -ECONNREFUSED: an RRCConnectionReject; else -errno. */
 int esp_sdr_msg4_setup_request(const uint8_t *pdu, size_t size, const uint8_t *ccch,
 			      struct esp_sdr_rrc_setup_sr *sr);
 
