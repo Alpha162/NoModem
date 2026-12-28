@@ -32,6 +32,19 @@ float *scan_work[2];
 static float *g_x0, *g_x1;			/* a burst at 1 MS/s, both phases */
 static const float raster_half_hz = 50000.0f;
 
+/* TDD bands the S3 tunes, first match wins: 38 (2570-2620) lies inside 41 and is named when it fits. A TDD cell
+ * at 2625 MHz is band 41, not the FDD band 7 that shares the frequency. */
+static const struct { uint8_t band; uint16_t lo, hi; } tdd_bands[] = {
+	{34, 20100, 20250}, {39, 18800, 19200}, {40, 23000, 24000}, {38, 25700, 26200}, {41, 24960, 26900},
+};
+
+static int scan_band_tdd(int32_t khz)
+{
+	for (size_t i = 0; i < sizeof(tdd_bands) / sizeof(tdd_bands[0]); i++)
+		if (khz >= tdd_bands[i].lo * 100 && khz <= tdd_bands[i].hi * 100) return tdd_bands[i].band;
+	return 0;
+}
+
 int scan_init(float *mem)
 {
 	/* The FFT's vector loads drop the low address bits. */
@@ -530,7 +543,12 @@ void scan_lock(int32_t khz, int pci, int shifts)
 }
 
 /* SIB1's band, or the frequency's (no SIB1, or SIB1's 64: a band above 64). */
-static int band_of(const struct cell *c) { return c->sib1 && c->si.band < 64 ? c->si.band : c->band; }
+static int band_of(const struct cell *c)
+{
+	if (c->sib1 && c->si.band < 64) return c->si.band;		/* what the cell says */
+	if (c->layout >= CS_TDD_NORMAL) return scan_band_tdd(c->khz);	/* the frequency's TDD band */
+	return c->band;
+}
 
 static void plmns(const struct cell *c, char *s, size_t size)
 {
