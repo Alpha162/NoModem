@@ -15,6 +15,7 @@ struct s3_lte_attach_request {
 	/* false: ESM information transfer flag set, DNS PCO goes in the ESM Information Response (TS 24.301 6.6.1.2);
 	 * true: DNS PCO in the PDN Connectivity Request itself (5 more bytes, one round trip fewer). */
 	bool pdn_pco;
+	bool texts;	/* text messages over NAS: a combined attach, additional update type "SMS only" (TS 24.301 5.5.1.3) */
 };
 
 /* The initial SRB1 PDU: EPS attach and IPv4 PDN request in RRCConnectionSetupComplete-r8. Returns its length or a
@@ -87,7 +88,7 @@ struct s3_lte_srb1_tx {
 	bool report_buffer;
 	/* RLC STATUS PDU for the downlink, sent ahead of new data once queued. */
 	bool control_pending;
-	uint8_t control_size;
+	uint8_t control_size, control_lcid;	/* 0: this transmitter's own channel */
 	uint8_t control[S3_LTE_SRB1_CONTROL_BYTES];
 	/* Nothing to send: a padding-only block (no BSR: 0 could stop grants, more would fake data). */
 	bool pad;
@@ -175,6 +176,7 @@ void s3_lte_srb1_feedback(struct s3_lte_srb1_tx *tx, unsigned process, int ack);
  * an ACK withdraws it. Returns 1 if an ACK was withdrawn. */
 int s3_lte_srb1_grant(struct s3_lte_srb1_tx *tx, unsigned process, unsigned ndi);
 
+enum { S3_LTE_SRB_PDU_BYTES = 192 };	/* The longest SRB1 PDCP PDU sent: a text message of 160 letters */
 /* Queue the next SRB1 PDCP PDU once the previous one is delivered (-EBUSY otherwise); RLC SNs continue. */
 int s3_lte_srb1_queue(struct s3_lte_srb1_tx *tx, const uint8_t *pdcp, size_t length);
 /* A new SDU on the same RLC entity: stale padding entries keep their NDI, the others are cleared. */

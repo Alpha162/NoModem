@@ -67,6 +67,7 @@ event handler.
 | `lte_netif_has_sim()` | True when a SIM is loaded. | none |
 | `lte_netif_start(lte)` | Brings the radio up (tens of ms), then signs in and keeps signing in on its own task. | `ESP_ERR_INVALID_STATE` already started or no SIM; `ESP_ERR_NOT_ALLOWED` transmit not allowed; `ESP_ERR_NO_MEM`; `ESP_FAIL` radio did not come up; `ESP_ERR_INVALID_ARG` not an LTE interface |
 | `lte_netif_stop(lte)` | Ends the link and stops; `LTE_EVENT_STOPPED` follows (usually within 2 s). | none |
+| `lte_netif_send_text(number, text)` | Sends a text message, at most 160 letters, on this link or the next one; `LTE_EVENT_TEXT_DONE` follows. Needs `texts = true` in the config. Not tried on boards yet. | `ESP_ERR_INVALID_ARG` too long or no `texts`; `ESP_ERR_INVALID_STATE` the last one is not done |
 | `lte_netif_stats(&out)` | Packet and sign-in counters. | none |
 
 ## Events
@@ -79,6 +80,8 @@ event handler.
 | `IP_EVENT_PPP_GOT_IP` | the same moment (standard event) | `ip_event_got_ip_t` |
 | `IP_EVENT_PPP_LOST_IP` | the link ended | `ip_event_got_ip_t` |
 | `LTE_EVENT_DISCONNECTED` | a sign-in failed or a link ended | reason (`lte_ue_err_text(reason)`), whether it had an address, whether a new sign-in follows |
+| `LTE_EVENT_TEXT` | a text message came | its sender's number, the text |
+| `LTE_EVENT_TEXT_DONE` | the network has our text, or it did not go through | `bool` |
 | `LTE_EVENT_STOPPED` | stopped: after `lte_netif_stop`, or an error retrying cannot fix | none |
 
 **Reconnecting is automatic.** After a failed sign-in or a link's end the library signs in again at once; after
@@ -106,7 +109,7 @@ after the next "got IP".
 | IP | IPv4 only. |
 | CPU | The radio task owns core 1 during a sign-in and a link; run your tasks on core 0. |
 | Memory | Lowest free internal heap during the example app: about 37 KB; at 20 MHz about 15 KB. |
-| Missing | Cell search, roaming, power saving, IPv6, SMS. Web pages and TLS are too slow to be practical. |
+| Missing | Cell search, roaming, power saving, IPv6. Web pages and TLS are too slow to be practical. |
 
 **On a 20 MHz cell: small exchanges well, large downloads slow.** DNS, MQTT and short requests are what it is made for. LTE
 wants an answer to every block of data within 4 ms, and reading one takes longer than that here. So the phone says "received" only

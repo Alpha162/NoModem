@@ -43,6 +43,7 @@ static struct config {
 	unsigned noisy;		/* mhz20: % of the control captures of idle subframes whose noise passes for a timing measure */
 	bool no_regrant;	/* mhz20: after a NACK no new grant: the block is expected 8 ms on in the same place (36.321 5.4.2.2), as
 				 * phone10_sim's normal cell does; and a missing PUSCH is a NACK */
+	bool texts;		/* text messages both ways, then done */
 } cfg;
 
 /* What the child reports. */
@@ -131,7 +132,7 @@ enum { b_none, b_prach, b_msg3, b_pusch, b_sr, b_ack };
 
 static struct tower_link link_;
 static bool ended(void);
-static const struct tower_net net = {
+static struct tower_net net = {
 	.plmn = {0x00, 0xf1, 0x10},
 	.ue_ip = {10, 45, 0, 2}, .ip = {10, 45, 0, 1}, .tac = {0, 1}, .mme = {0, 1, 1}, .tmsi = {0xc0, 0, 0, 1},
 	.t3412 = 0xe0, .cipher = true, .apn = "\3lab", .host = "\5tower\3lab",
@@ -153,6 +154,44 @@ static struct {
 	long ta_at, ta_ok;	/* normal: the command's first copy, the last ACK or Msg3 (NO: none yet) */
 	bool ta_open;		/* this command is not acknowledged yet */
 } c = {.done = -1, .rar = NO, .msg3 = NO, .msg4_from = NO, .grant = NO, .last_grant = NO, .ul_ready = NO, .ta_ok = NO};
+
+/* Text messages between the phone's application and the cell's console, one after the other each way, short and long by turns. */
+enum { texts_wanted = 4 };
+static struct tower_ue known;
+static struct nr_box box = {.number = "99910001"};
+static struct { unsigned out, in, asked, console, failed; bool busy; } sms;
+static const char *letters(unsigned k)
+{
+	static char t[161];
+	for (unsigned i = 0; i < 160; i++) t[i] = (char)('A' + (i + k) % 26);
+	t[k % 2 ? 160 : 5] = 0;
+	return t;
+}
+/* The next one; or the last one again: its report was lost with a link. */
+static void text_came(unsigned *n, bool right, const char *text)
+{
+	const bool again = *n && !strcmp(text, letters(*n - 1));
+	res->broken += !right || (!again && strcmp(text, letters(*n)));
+	*n += !again;
+}
+static void phone_text(void *arg, const char *from, const char *text) { (void)arg; text_came(&sms.in, !strcmp(from, "15550100"), text); }
+static void phone_done(void *arg, bool ok) { (void)arg; sms.busy = false; sms.out += ok; sms.failed += !ok; }
+static void console_text(void *arg, unsigned who, const char *to, const char *text) { (void)arg; text_came(&sms.console, !who && !strcmp(to, "15550100"), text); }
+static void texts_set(struct lte_ue_hold *hold)
+{
+	if (!cfg.texts) return;
+	net.ues = &known;
+	net.post = (struct nr_post){&box, 1, "15550100", console_text, NULL};
+	hold->text_in = phone_text;
+	hold->text_done = phone_done;
+}
+/* At the application's polls. True: all are through. */
+static bool texts_go(void)
+{
+	if (sms.asked < texts_wanted && !box.size) sms.asked += tower_text(&net, "99910001", letters(sms.asked)) == 0;
+	if (sms.out < texts_wanted && !sms.busy) sms.busy = lte_ue_send_text("15550100", letters(sms.out)) == LTE_UE_OK;
+	return sms.out == texts_wanted && sms.in == texts_wanted && sms.console == texts_wanted && !box.size;
+}
 
 /* enb_sib1.c's, without its encoders. */
 int enb_riv(int n, int rb_start, int len)

@@ -299,14 +299,15 @@ static void hold_dl(void *arg, const uint8_t *ip, size_t size)
 	after_answers += one && rel_done && up_at > rel_at;
 	if (data && sent < answers) sent = answers;	/* a late answer to one asked again */
 	if (data && answers >= pings && !res->answered) res->link_ms = (unsigned)((now - up_at) / MS);
-	res->answered |= rel_state >= 0 ? after_answers >= 3 : cfg.release ? ups > 1 && answers >= 3 : answers >= pings;
+	res->answered |= cfg.texts ? false : rel_state >= 0 ? after_answers >= 3 : cfg.release ? ups > 1 && answers >= 3 : answers >= pings;
 	if (answers > res->packets) res->packets = answers, res->link_s = (unsigned)((now - up_at) / MS / 1000);	/* the longest link */
 }
-static bool over(void) { return long_s ? up_at && now - up_at > long_s * 1e3 * MS : rel_state >= 0 && !rel_done && now - t_start > 60e3 * MS ? true : cfg.tower || cfg.release || data || rel_state >= 0 ? res->answered : res->attached; }
+static bool over(void) { return long_s ? up_at && now - up_at > long_s * 1e3 * MS : rel_state >= 0 && !rel_done && now - t_start > 60e3 * MS ? true : cfg.tower || cfg.release || data || cfg.texts || rel_state >= 0 ? res->answered : res->attached; }
 static bool hold_keep(void *arg)
 {
 	(void)arg;
 	if (cfg.release && ups == 1 && answers >= 3 && !let_go) let_go = true, tower_attach_release(&link_);
+	if (cfg.texts) res->answered = answers && texts_go();
 	return !over();
 }
 static void trace(void *arg, int level, const char *fmt, ...)
@@ -336,7 +337,8 @@ static void child(unsigned seed)
 	memcpy(sim.k, sub.key, 16);
 	memcpy(sim.opc, sub.opc, 16);
 	const struct lte_ue_tower tower = {cell_dl_mhz * 1000U, UINT16_MAX, 10};
-	const struct lte_ue_hold hold = {hold_up, hold_ul, hold_dl, hold_keep, NULL};
+	struct lte_ue_hold hold = {hold_up, hold_ul, hold_dl, hold_keep, NULL};
+	texts_set(&hold);
 	if (lte_ue_start(&config, &ue) != 0 || lte_ue_load_sim(ue, &sim) != 0) _exit(2);
 	while (!over() && res->tries < max_tries) {
 		res->tries++;
@@ -370,6 +372,10 @@ int main(int argc, char **argv)
 		{"normal, 15 % of the blocks lost", false, -10000, -10000, 20, 0, 1.0, 15, 80},
 		{"tower, released, and back", true, -20000, -20000, 10, 10, 1.0, 0, 95, .release = true},
 		{"normal, released, and back", false, -10000, -10000, 20, 0, 1.0, 0, 95, .release = true},
+		{"tower, text messages", true, -20000, -20000, 10, 10, 1.0, 0, 95, .texts = true},
+		{"tower, texts, 10 % lost", true, -20000, -20000, 10, 10, 1.0, 10, 90, .texts = true},
+		{"normal, text messages", false, -10000, -10000, 20, 0, 1.0, 0, 95, .texts = true},
+		{"normal, texts, 15 % lost", false, -10000, -10000, 20, 0, 1.0, 15, 80, .texts = true},
 	};
 	unsigned runs = 40, grant = 173, failed = 0, only = 99, seed0 = 1;
 	for (int i = 1; i < argc; i++) {
@@ -403,7 +409,7 @@ int main(int argc, char **argv)
 			late += r[i].late_ul;
 			packets = MIN(packets, r[i].packets);	/* of the worst run */
 			longest = MAX(longest, r[i].link_s);
-			reused += r[i].reused;
+			reused += r[i].reused + r[i].broken;
 			if (fabs(r[i].drift) > fabs(drift)) drift = r[i].drift;
 			if (fabs(r[i].cfo) > fabs(hz)) hz = r[i].cfo;
 			if (!r[i].attached) r[i].ms = 999999;
@@ -412,7 +418,7 @@ int main(int argc, char **argv)
 		unsigned at[5] = {0};
 		for (unsigned i = 0; i < runs; i++) at[0] += r[i].after_tx, at[1] += r[i].after_cipher, at[2] += r[i].old_key, at[3] += r[i].rel_done, at[4] += r[i].rel_read;
 		reused += at[0] + at[1] + at[2];
-		const bool ok = !crashed && !reused && (cfg.tower || cfg.release || data || rel_state >= 0 ? answered : attached) * 100 >= cfg.min_ok * runs;
+		const bool ok = !crashed && !reused && (cfg.tower || cfg.release || data || cfg.texts || rel_state >= 0 ? answered : attached) * 100 >= cfg.min_ok * runs;
 		failed += !ok;
 		printf("%-36s %4u/%-3u %3u/%-3u %6u/%-6u %6.2f %6.1f us %5.0f Hz %4u late, %u in %u s%s %s", cfg.name, answered, runs, attached, runs,
 		       r[runs / 2].ms, r[runs * 9 / 10].ms, (double)tries / runs, drift, hz, late, packets, longest, reused ? " KEYS MISUSED" : "", ok ? "ok" : "FAIL");

@@ -313,6 +313,9 @@ python3 scripts/lab/internet.py /dev/ttyACM0
 The phone then reaches what the computer reaches: slowly, about 6 kB/s down and 4 kB/s up. Nobody reaches the phone from
 outside. Ctrl-C ends it.
 
+**Text messages.** Type `t 99910001 Hello` in that program: the text goes to the first card's phone, `99910002` is
+the second card's. What a phone sends to `15550100` appears there; texts between the two cards work, too. Nothing leaves the cell.
+
 ## The 5G cell and phone
 
 `apps/nr_cell` is a small 5G test cell, `apps/nr_phone` a 5G phone, still work in progress. How far each is:

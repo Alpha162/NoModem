@@ -22,7 +22,7 @@ flags="-O1 -g -std=gnu17 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -
  -DCONFIG_LTE_BOARD_XTAL_PPB=1 -DCONFIG_LTE_BOARD_PRACH_BIAS_HZ=0 -DCONFIG_LTE_BOARD_PUSCH_BIAS_HZ=0 \
  -I$here/sim_inc -I$out/inc -I$modem/lte_ue -I$modem/lte_ue/include -I$modem/phy10 -I$common/lte_phy \
  -I$common/lte_phy/include -I$common/esp_sdr/include -I$common/sdr_os/include -I$common/lte_sec/include \
- -I$tower/core -I$tower/enb -I$tower/enb/m4 -I$uicc/include -I$ss"
+ -I$common/sms/include -I$tower/core -I$tower/enb -I$tower/enb/m4 -I$uicc/include -I$ss"
 srcs="$here/$sim.c"
 if [ "$sim" = mhz20_sim ]; then
 	scan=$repo/apps/cell_scan/main
@@ -35,7 +35,7 @@ for f in access api session setup; do srcs="$srcs $modem/lte_ue/lte_ue_$f.c"; do
 for f in attach dl nas up; do srcs="$srcs $modem/lte_ue/s3_lte_$f.c"; done
 srcs="$srcs $modem/lte_ue/s3_softsim.c $modem/lte_ue/s3_softsim_provision.c $modem/phy10/phy10.c $modem/phy10/phy10_ul.c \
  $modem/phy10/phy10_rach.c $modem/phy10/phy10_si.c $common/lte_phy/system_info.c $common/lte_phy/mac_pdu.c \
- $common/lte_sec/s3_lte_sec.c $tower/core/tower_conn.c $tower/core/tower_attach.c $tower/core/tower_core.c \
+ $common/sms/sms.c $common/lte_sec/s3_lte_sec.c $tower/core/tower_conn.c $tower/core/tower_attach.c $tower/core/tower_core.c \
  $tower/core/tower_dl.c $tower/enb/enb_sib2.c $tower/enb/m4/enb_msg4.c $tower/enb/m4/enb_rar.c \
  $uicc/utils/ss_profile.c $ss/milenage/milenage.c $ss/milenage/milenage_usim.c $ss/crypto/aes-internal.c \
  $ss/crypto/aes-internal-enc.c"

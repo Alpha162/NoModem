@@ -90,14 +90,14 @@ static void cell_ul(long n, int got)
 			w.asked = false;
 			memcpy(c.rx, burst.mac, burst.size);
 			c.rx_size = burst.size;
-			if (tower_mac_ul_sdu(c.rx, c.rx_size, 2, &pdu, &size) == 0) {	/* our message on SRB2: not the core's */
+			if (!cfg.texts && tower_mac_ul_sdu(c.rx, c.rx_size, 2, &pdu, &size) == 0) {	/* our message on SRB2: not the core's */
 				struct s3_lte_rlc_status st;
 				if (!s3_lte_rlc_status_parse(pdu, size, &st) && st.ack_sn == 1 && !st.nacks) w.srb2_end = 0;
 			} else {
 				const bool was = res->attached;
 				if (tower_mac_ul_wants(c.rx, c.rx_size) & TOWER_UL_DATA) w.open = 0;
 				if (!was || !cfg.false_ack || lrand48() % 100 >= (long)cfg.false_ack) uplink(n / 10);
-				if (!was && res->attached) w.srb2_at = n + 30, w.srb2_end = n + 1000;
+				if (!was && res->attached && !cfg.texts) w.srb2_at = n + 30, w.srb2_end = n + 1000;
 			}
 			if (conn.more) w.burst = n + 45, c.want = true, c.want_at = n + 4;
 			if (cfg.deaf_signin && !res->attached && c.ta_ok != NO && lrand48() % 10 == 0) c.ta_ok = n - ta_timer - 1;
@@ -437,6 +437,7 @@ static size_t hold_ul(void *arg, uint8_t *b, size_t cap)
 static bool over(void)
 {
 	if (app.kind == TCP) return me.seen == page;
+	if (cfg.texts) return app.got && texts_go();
 	if (cfg.shy && app.links && ms_since(app.down_at) > 15000) res->stuck++, app.down_at = now;
 	if (app.kind == LONG || app.kind == IDLE) return app.links && ms_since(app.up_at) > 70000;
 	return app.got >= app.want;
@@ -456,6 +457,7 @@ static bool hold_keep(void *arg)
 	static bool let_go;
 	(void)arg;
 	if (app.kind == AGAIN && app.got >= 5 && !let_go) let_go = true, tower_attach_release(&link_);
+	if (cfg.texts) res->answered = over();
 	if ((app.kind == LONG || app.kind == IDLE) && over()) res->answered = true, res->link_s = (unsigned)(ms_since(app.up_at) / 1000);
 	return !res->answered;
 }
@@ -477,7 +479,8 @@ static void child(unsigned seed)
 	t_start = now;
 	const struct lte_ue_config config = {cfg.stored, 17, true, trace, NULL};
 	const struct lte_ue_tower tower = {cell_dl_mhz * 1000U, cfg.pin ? (uint16_t)cfg.pin : UINT16_MAX, 20};
-	const struct lte_ue_hold hold = {hold_up, hold_ul, hold_dl, hold_keep, NULL};
+	struct lte_ue_hold hold = {hold_up, hold_ul, hold_dl, hold_keep, NULL};
+	texts_set(&hold);
 	struct lte_ue_sim sim;
 	struct lte_ue *ue;
 	strcpy(sim.imsi, sub.imsi);
@@ -532,6 +535,8 @@ int main(int argc, char **argv)
 		{"pinned, behind a neighbour", false, -20000, -20000, 20, 0, 1.0, 0, 95, .pin = cell_pci, .hidden = true},
 		{"pinned, another one there", false, -20000, -20000, 20, 0, 1.0, 0, 0, .pin = cell_pci + 6},
 		{"70 s, the cell goes away", false, -20000, -20000, 20, LONG, 1.0, 0, 0, .pin = cell_pci, .vanish = 20000},
+		{"text messages", false, -20000, -20000, 20, 0, 1.0, 0, 95, .texts = true},
+		{"text messages, 10 % lost", false, -20000, -20000, 20, 0, 1.0, 10, 90, .texts = true},
 	};
 	unsigned runs = 12, only = 99, seed0 = 1, failed = 0;
 	for (int i = 1; i < argc; i++) {

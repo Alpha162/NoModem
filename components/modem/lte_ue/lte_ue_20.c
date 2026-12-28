@@ -72,7 +72,7 @@ static struct {
 	uint8_t pdcp[40];
 	/* SRB1 RLC: the last two replies' PDUs for the eNB's NACKs and our polls. */
 	struct s3_lte_rlc_retx s1retx;
-	uint8_t s1prev[40];
+	uint8_t s1prev[S3_LTE_SRB_PDU_BYTES];
 	uint8_t pred_nprb, pred_mcs;
 	uint8_t turn;
 	uint8_t again; /* bit p: the last grant of process p asked for its block again (same NDI) */
@@ -97,10 +97,8 @@ static struct {
 	uint8_t failed, gone; /* knocks since our last DCI, and those of them with a RAR */
 	uint8_t noseed;  /* SRs in a row without a DCI 0 for us after them (the 10 MHz noseed_run) */
 	/* SRB2: the eNB repeats a NAS message after the Attach Complete with a poll every 8 ms until an RLC STATUS ACKs
-	 * it; only that STATUS goes back. srb2_next: the SN after the highest heard. */
+	 * it; only that STATUS goes back there. */
 	struct s3_lte_srb1_tx srb2;
-	uint16_t srb2_next;
-	bool srb2_heard, srb2_poll;
 	uint32_t dl_aim;   /* a subframe to capture: a copy of a block whose DCI a control look saw */
 	uint32_t order_at; /* a PDCCH order for us seen (the eNB lost our timing) */
 	uint8_t dl_turns, w_phase;
@@ -623,8 +621,8 @@ static void answer(struct rach_dl_state *dl, uint32_t sf)
 	} else {
 		uint8_t *pdu = s3_lte_srb1_rx_peek(&dl->rx, &size);
 
-		if (pdu == NULL) return;
-		n = s3_softsim_answer_srb1(pdu, size, &ev, &msg, &auth, dl->reply, sizeof(dl->reply));
+		if (pdu == NULL) n = s3_softsim_text(dl->reply, sizeof(dl->reply)); /* a text of ours, if one is due */
+		else n = s3_softsim_answer_srb1(pdu, size, &ev, &msg, &auth, dl->reply, sizeof(dl->reply));
 		s3_lte_srb1_rx_pop(&dl->rx);
 		a.follow = n > 0 && ev.followup != S3_LTE_REPLY_NONE;
 		a.released |= ev.rrc == S3_LTE_RRC_DL_CONNECTION_RELEASE;
@@ -659,12 +657,6 @@ static bool dl_mac(struct rach_dl_state *dl, uint32_t sf, int length)
 		const struct s3_lte_dl_sdu *sdu = &mac.sdu[i];
 
 		if (sdu->lcid > 2U && sdu->lcid <= 10U) data_bytes += sdu->size; /* a DRB */
-		if (sdu->lcid != 2U || sdu->size < 2U || !(sdu->bytes[0] & 0x80U)) continue; /* an AMD PDU on SRB2 */
-		const uint16_t sn = (uint16_t)((sdu->bytes[0] & 3U) << 8 | sdu->bytes[1]);
-
-		if (!a.srb2_heard || ((sn + 1U - a.srb2_next) & 1023U) < 512U) a.srb2_next = (sn + 1U) & 1023U;
-		a.srb2_heard = true;
-		a.srb2_poll |= (sdu->bytes[0] & 0x20U) != 0U;
 	}
 	if (answered == 1) reach(st_reply);
 	return r.ta >= 0;
@@ -853,11 +845,10 @@ static void status(struct rach_dl_state *dl, uint32_t sf)
 
 		if (n > 0 && s3_lte_srb1_control(&a.tx, pdu, (size_t)n) == 0) dl->rx.rlc.status_needed = false;
 	}
-	if (a.srb2_poll && !a.srb2.control_pending) {
-		const struct s3_lte_rlc_status ack = {.ack_sn = a.srb2_next};
-		const int n = s3_lte_rlc_status_encode(&ack, pdu, sizeof(pdu));
+	if (dl->rx.rlc2.status_needed && !a.srb2.control_pending) {
+		const int n = s3_lte_rlc_am_status(&dl->rx.rlc2, pdu, sizeof(pdu));
 
-		if (n > 0 && s3_lte_srb1_control(&a.srb2, pdu, (size_t)n) == 0) a.srb2_poll = false;
+		if (n > 0 && s3_lte_srb1_control(&a.srb2, pdu, (size_t)n) == 0) dl->rx.rlc2.status_needed = false;
 	}
 	/* The bearer's STATUS while its transmitter is on. */
 	struct s3_lte_srb1_tx *drb = &s3_softsim_udp()->tx;
@@ -1464,6 +1455,7 @@ int ue20_sign_in(struct lte_ue *ue, int32_t khz, unsigned pci)
 	memset(&a, 0, sizeof(a));
 	memset(&st, 0, sizeof(st));
 	memset(&dl->rx, 0, sizeof(dl->rx));
+	dl->rx.srb2 = true;
 	memset(a.dl_ndi, 0xff, sizeof(a.dl_ndi));
 	a.cur = &a.tx;
 	a.srb2.lcid = 2;

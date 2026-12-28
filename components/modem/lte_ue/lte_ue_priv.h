@@ -293,9 +293,9 @@ struct rach_dl_state {
 	bool query_sent;	/* the packet fully sent */
 	/* One code block (TBS <= 6120 bits): a reconfiguration may come in one large TB. */
 	uint8_t tb[768];
-	uint8_t reply[40];
+	uint8_t reply[S3_LTE_SRB_PDU_BYTES];
 	/* The SRB1 reply in setup->tx: all blocks and resends are built from here. */
-	uint8_t sdu[40];
+	uint8_t sdu[S3_LTE_SRB_PDU_BYTES];
 };
 
 /* Knock: a stop runs inside the session (rach_knock_miss); the PRACH/RAR/Msg3 chain nested

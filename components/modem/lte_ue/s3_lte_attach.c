@@ -14,7 +14,9 @@ int s3_lte_attach_srb1(const struct s3_lte_attach_request *request, uint8_t *pdc
 	enum { pdn_header = 4, pdn_at = 21 };
 	/* PCO (TS 24.008 10.5.6.3): PPP config protocol, DNS server IPv4 request. */
 	static const uint8_t pco_dns[] = {0x27, 4, 0x80, 0x00, 0x0d, 0x00};
-	uint8_t nas[pdn_at + sizeof(pco_dns)] = {
+	/* No TMSI; SMS only; data centric (9.9.3.31, 9.9.3.0B, 9.9.3.44). */
+	static const uint8_t sms[] = {0x90, 0xf1, 0x5d, 1, 0x04};
+	uint8_t nas[pdn_at + sizeof(pco_dns) + sizeof(sms)] = {
 		0x07, 0x41, 0x71, /* Plain EPS Attach Request with no NAS key set. */
 		8, 0x01, 0, 0, 0, 0, 0, 0, 0, /* BCD IMSI, room for 15 digits. */
 		2, request->eea_algorithms, request->eia_algorithms,
@@ -26,7 +28,12 @@ int s3_lte_attach_srb1(const struct s3_lte_attach_request *request, uint8_t *pdc
 		/* No ESM information transfer flag: the DNS request goes in the PDN request. */
 		memcpy(nas + pdn_at, pco_dns, sizeof(pco_dns));
 		nas[pdn_at - pdn_header - 1] = pdn_header + sizeof(pco_dns);
-		size = sizeof(nas);
+		size = pdn_at + sizeof(pco_dns);
+	}
+	if (request->texts) {
+		nas[2] = 0x72;
+		memcpy(nas + size, sms, sizeof(sms));
+		size += sizeof(sms);
 	}
 	/* TS 24.301 9.9.3.12: bit 4 marks an odd count, an even one ends in the filler 0xf. */
 	nas[3] = (uint8_t)(digits / 2 + 1);
@@ -61,13 +68,13 @@ static uint8_t short_bsr(unsigned lcg, size_t queued_bytes)
 {
 	/* TS 36.321 table 6.1.3.1-1; the last level covers the largest SRB1 SDU plus its RLC header. */
 	static const uint8_t upper_bound[] = {0, 10, 12, 14, 17, 19, 22, 26, 31, 36,
-					     42, 49, 57, 67, 78, 91, 107, 125, 146};
+					     42, 49, 57, 67, 78, 91, 107, 125, 146, 171, 200};
 	unsigned index = 1;
 	while (index < sizeof(upper_bound) && queued_bytes > upper_bound[index]) index++;
 	return (lcg << 6) | index;
 }
 
-/* [padding] [BSR] one MAC SDU of n <= 127 bytes on lcid [padding]. Returns where the SDU goes. */
+/* [padding] [BSR] one MAC SDU of n bytes on lcid [padding]. Returns where the SDU goes. */
 static int mac_single(uint8_t lcid, uint8_t buffer_status, size_t n, uint8_t *out, size_t block_size)
 {
 	enum { short_bsr_lcid = 29, padding_lcid = 31 };
@@ -83,6 +90,7 @@ static int mac_single(uint8_t lcid, uint8_t buffer_status, size_t n, uint8_t *ou
 	} else {
 		if (bsr) out[at++] = 0x20 | short_bsr_lcid;
 		out[at++] = 0x20 | lcid;
+		if (n > 127) out[at++] = (uint8_t)(0x80U | n >> 8);
 		out[at++] = (uint8_t)n;
 		out[at++] = padding_lcid;
 	}
@@ -96,7 +104,7 @@ static int mac_single(uint8_t lcid, uint8_t buffer_status, size_t n, uint8_t *ou
 static int srb1_data(const struct s3_lte_srb1_tx *tx, const struct s3_lte_srb1_tb *block, uint8_t *out, size_t block_size)
 {
 	const size_t overhead = implicit_header + am_header + (block->buffer_status ? short_bsr_size : 0);
-	if (block->offset >= tx->length || tx->length > 127 - am_header) return -EINVAL;
+	if (block->offset >= tx->length || tx->length > S3_LTE_SRB_PDU_BYTES) return -EINVAL;
 	if (block_size <= overhead) return -ENOSPC;
 
 	const size_t remaining = tx->length - block->offset, available = block_size - overhead;
@@ -135,7 +143,7 @@ static int srb1_control(const struct s3_lte_srb1_tx *tx, const struct s3_lte_srb
 		out[at] = block->buffer_status;
 		return 0;
 	}
-	const int at = mac_single(tx_lcid(tx), block->buffer_status, tx->control_size, out, block_size);
+	const int at = mac_single(tx->control_lcid ? tx->control_lcid : tx_lcid(tx), block->buffer_status, tx->control_size, out, block_size);
 	if (at < 0) return at;
 	memcpy(out + at, tx->control, tx->control_size);
 	return 0;
@@ -143,7 +151,7 @@ static int srb1_control(const struct s3_lte_srb1_tx *tx, const struct s3_lte_srb
 
 /* RLC AM retransmission (s3_lte_rlc_retx) */
 
-enum { segment_header = 4, rlc_pdu_max = 127 };
+enum { segment_header = 4, rlc_pdu_max = am_header + S3_LTE_SRB_PDU_BYTES };
 
 static size_t retx_queued(const struct s3_lte_rlc_retx *r)
 {
@@ -544,7 +552,7 @@ int s3_lte_srb1_grant(struct s3_lte_srb1_tx *tx, unsigned process, unsigned ndi)
 
 int s3_lte_srb1_queue(struct s3_lte_srb1_tx *tx, const uint8_t *pdcp, size_t length)
 {
-	if (length == 0 || length > 127 - am_header) return -EINVAL;
+	if (length == 0 || length > S3_LTE_SRB_PDU_BYTES) return -EINVAL;
 	if (tx->submitted < tx->length) return -EBUSY;
 	for (unsigned i = 0; i < S3_LTE_FDD_UL_HARQ_PROCESSES; i++) {
 		const struct s3_lte_srb1_tb *block = &tx->harq[i];
@@ -618,7 +626,7 @@ unsigned s3_lte_srb1_requeue(struct s3_lte_srb1_tx *tx, unsigned min_tx)
 int s3_lte_srb1_queue_carry(struct s3_lte_srb1_tx *tx, struct s3_lte_rlc_retx *r, uint8_t *const store[2],
 			    const uint8_t *pdcp, size_t length, bool force)
 {
-	if (length > 40) return -ENOSPC;
+	if (length > S3_LTE_SRB_PDU_BYTES) return -ENOSPC;
 	if (tx->submitted < tx->length) return -EBUSY;
 	/* A block abandoned at maxHARQ-Tx un-ACKed (with force, any un-ACKed one) is owed. */
 	const unsigned queued = r->queued;
@@ -710,6 +718,7 @@ int s3_lte_srb1_control(struct s3_lte_srb1_tx *tx, const uint8_t *pdu, size_t si
 	if (size == 0 || size > sizeof(tx->control)) return -EINVAL;
 	memcpy(tx->control, pdu, size);
 	tx->control_size = (uint8_t)size;
+	tx->control_lcid = 0;
 	tx->control_pending = true;
 	tx->control_last = tx->tail_again = false;
 	return 0;

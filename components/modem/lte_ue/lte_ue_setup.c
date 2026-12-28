@@ -75,6 +75,10 @@ static void setup_nar_commit(struct s3_lte_srb1_tx *tx, unsigned process,
 	tx->harq[process].transmissions = (uint8_t)(base + 1U + missed);
 }
 
+/* A part of a long SRB1 message is out and more follows: its new data goes before a guess about that part, which the
+ * network's STATUS names if it is lost (without a record, as the first message, nothing repairs it). */
+static bool setup_part(const struct s3_lte_srb1_tx *tx) { return tx->lcid <= 2 && tx->retx && tx->submitted < tx->length; }
+
 /* PHICH of a NAR-fired send: on the DRB a guessed copy at maxHARQ-Tx gets no credit and stays owed
  * (re-offered under its SN). Returns true when the block is owed. */
 enum { setup_nar_dci, setup_nar_guessed, setup_nar_guessed_bearer };
@@ -83,7 +87,7 @@ static bool setup_nar_feedback(struct s3_lte_srb1_tx *tx, unsigned process, int 
 {
 	struct s3_lte_srb1_tb *block = &tx->harq[process];
 	/* On SRB1 after the bearer, a guessed copy with base 0 is owed too (NAR-only SRB1 PDUs are often NACKed). */
-	if (ack == 1 && guess && !block->control && !block->acknowledged && block->bytes &&
+	if (ack == 1 && guess && !block->control && !block->acknowledged && block->bytes && !setup_part(tx) &&
 	    (tx->lcid > 2 ? block->transmissions >= S3_LTE_SRB1_MAX_HARQ_TX : guess == setup_nar_guessed_bearer)) {
 		/* Below maxHARQ-Tx the NDI stays, so a same-NDI DCI retransmits the stored block. */
 		block->owed = true;
@@ -711,7 +715,7 @@ void rach_send_staged_setup(struct lte_ue *ue, struct rach_setup_uplink *setup,
 			if (raster && feedback != 1) {
 				/* No PHICH, and all grants have one NDI, each on a process long flushed: the next one there is new. A
 				 * STATUS or a bearer's block counts as heard (RLC repairs), SRB1's data is owed until the answer. */
-				if (setup->tx.lcid > 2 || block.control) s3_lte_srb1_feedback(&setup->tx, process, 1);
+				if (setup->tx.lcid > 2 || block.control || setup_part(&setup->tx)) s3_lte_srb1_feedback(&setup->tx, process, 1);
 				else setup->tx.harq[process].ndi = S3_LTE_SRB1_NDI_FLUSHED;
 			}
 		}

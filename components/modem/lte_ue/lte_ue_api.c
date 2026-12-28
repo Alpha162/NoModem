@@ -259,9 +259,10 @@ static void hold_sink(void *arg, const uint8_t *ip, size_t size)
 
 lte_ue_err_t lte_ue_hold(lte_ue_t *ue, const struct lte_ue_tower *tower, const struct lte_ue_hold *hold)
 {
-	if (!hold || !hold->next_ul || !hold->dl || !hold->up) return LTE_UE_ERR_INVALID_ARGUMENT;
+	if (!hold || !hold->next_ul || !hold->dl || !hold->up || (hold->text_in && !hold->text_done)) return LTE_UE_ERR_INVALID_ARGUMENT;
 	if (!ue || ue->busy) return ue ? LTE_UE_ERR_RADIO_BUSY : LTE_UE_ERR_INVALID_ARGUMENT;
 	s3_softsim_hold_set(hold);
+	s3_softsim_texts(hold->text_in, hold->text_done, hold->arg);
 	s3_lte_up_set_sink(hold_sink, (void *)hold);
 	/* Zero the gate so a sign-in that fails early does not show the last link's. */
 	memset(&ue->attach_gate, 0, sizeof(ue->attach_gate));
@@ -271,6 +272,12 @@ lte_ue_err_t lte_ue_hold(lte_ue_t *ue, const struct lte_ue_tower *tower, const s
 	s3_lte_up_set_sink(NULL, NULL);
 	s3_softsim_hold_set(NULL);
 	return err;
+}
+
+lte_ue_err_t lte_ue_send_text(const char *number, const char *text)
+{
+	const int ret = number && text ? s3_softsim_text_put(number, text) : -EINVAL;
+	return ret == 0 ? LTE_UE_OK : ret == -EBUSY ? LTE_UE_ERR_RADIO_BUSY : LTE_UE_ERR_INVALID_ARGUMENT;
 }
 
 _Static_assert((int)LTE_UE_HOLD_MTU + (int)S3_LTE_PDCP_DRB_HEADER <= UINT8_MAX, "the resend record's 8-bit offsets");

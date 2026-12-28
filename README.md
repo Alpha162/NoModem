@@ -44,9 +44,9 @@ phone and as the cell. This is where it stands today:
 | **Find the network** | ⬜ | ⬜ | ✅ | ✅ | ✅ | ✅ |
 | **Sign in with a SIM** | ⬜ | ⬜ | ✅ | ✅ | 🟡 | ✅ |
 | **Get data** | ⬜ | ⬜ | ✅ | ✅ | ⬜ | ✅ |
-| **SMS (send, receive)** | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ✅ |
+| **SMS (send, receive)** | ⬜ | ⬜ | ⬜ | ✅ | ⬜ | ✅ |
 | **Phone call** | ⬜ | ⬜ | ⬜ | ⬜ | 🟡 | 🟡 |
-| **All features** | **0 %** | **0 %** | **77 %** | **71 %** | **14 %** | **80 %** |
+| **All features** | **0 %** | **0 %** | **77 %** | **79 %** | **14 %** | **80 %** |
 
 ✅ works with equipment we did not build · 🟡 partly, or only between our own boards · ⬜ not yet
 
@@ -60,7 +60,7 @@ phone and as the cell. This is where it stands today:
 
 | | 4G phone | 4G cell | 5G phone | 5G cell |
 |---|:---:|:---:|:---:|:---:|
-| **Confirmed** | **10 of 13** | **10 of 14** | **2 of 14** | **12 of 15** |
+| **Confirmed** | **10 of 13** | **11 of 14** | **2 of 14** | **12 of 15** |
 | Find the cell / be found | ✅ | ✅ | ✅ | ✅ |
 | Read / send the cell's settings | ✅ | ✅ | ✅ | ✅ |
 | Sign in with a SIM | ✅ | ✅ | 🟡 | ✅ |
@@ -68,7 +68,7 @@ phone and as the cell. This is where it stands today:
 | IP address | ✅ | ✅ | 🟡 | ✅ |
 | Ping and DNS | ✅ | ✅ | 🟡 | ✅ |
 | Internet (UDP, TCP) | ✅ | ✅ | ⬜ | ✅ |
-| SMS | ⬜ | ⬜ | ⬜ | ✅ |
+| SMS | ⬜ | ✅ | ⬜ | ✅ |
 | Phone calls | ⬜ | ⬜ | 🟡 | 🟡 |
 | Comes back after a lost link | ✅ | ✅ | 🟡 | ✅ |
 | Stable for 10 minutes | 🟡 | ✅ | 🟡 | ✅ |
@@ -79,8 +79,9 @@ phone and as the cell. This is where it stands today:
 
 - **4G phone:** on a lab's 20 MHz base station the example passed all its steps in 10 of 10 runs. Over longer times links still end
   now and then and the phone signs in again: 90 % of 299 name lookups were answered. The 10 MHz code changed a lot since its
-  last run on a lab's cell.
-- **4G cell:** one Android phone at a time, about 6 kB/s down and 4 kB/s up; 600 of 600 pings in 10 minutes.
+  last run on a lab's cell. Text messages work in the simulation; no board has shown them yet.
+- **4G cell:** one Android phone at a time, about 6 kB/s down and 4 kB/s up; 600 of 600 pings in 10 minutes. Text messages go
+  both ways, also when the phone was idle.
 - **5G phone:** on two tries a lab's network refused our card before the SIM check. On our own cell everything up to a test
   call works, with a made-up voice and a program on a PC at the other end.
 - **5G cell:** the modem held a link for 12 minutes, 726 of 726 pings, 3 to 5 kB/s down. 20 and 30 MHz are only announced: all
