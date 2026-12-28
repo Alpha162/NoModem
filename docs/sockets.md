@@ -89,8 +89,9 @@ every 10 failures in a row it waits 10 s (both in `menuconfig`). It stops for go
 supported, or the network refusing the SIM three times in a row.
 
 **A release by the network is no link end.** Networks let a phone go that has been quiet for some 10 s. The interface stays up and
-keeps its address and connections; the phone's next packet or text message brings it back and waits a few seconds. Until then
-nothing sent to the phone reaches it.
+keeps its address and connections. For 60 s after its last packet (menuconfig: "Stay connected this long") the phone connects
+again at once. Then it rests: its next packet or text message brings it back and waits a few seconds, and until then nothing
+sent to the phone reaches it. An app that needs every packet to be quick sends a small one of its own every 8 s: some 300 KB a day.
 
 **Silent links are given up.** If 3 or more packets were handed to the link and nothing came down for 15 s, the library
 ends the link and signs in again (reason "the network stopped answering"). If the next link goes silent too, the

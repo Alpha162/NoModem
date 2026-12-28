@@ -40,6 +40,14 @@ static struct config {
 	bool shy;		/* mhz20: no uplink grant beside the timing commands (the phone re-joins every ~2 s); an unanswered poll is no end */
 	bool deaf_signin;	/* mhz20: the timer runs out during the sign-in too, after one uplink block in ten: silence until a knock */
 	unsigned false_ack;	/* mhz20: % of the uplink's data blocks the cell acknowledges and does not have */
+	bool lab;		/* mhz20: as the lab's 20 MHz cell was seen to do. Grants of 1 to 3 blocks, one every 50 ms while the phone's last report says it
+				 * has data; a request heard in 4 of 10, its place given anew after every knock; one knock in 7 and one access in 10
+				 * unanswered; the core's word after 0.1 to 0.3 s; a block whose PUSCH, four subframes on, says NACK comes again
+				 * without its size (MCS 29 to 31); the bearer's packet comes again when a STATUS names it, polled for by its first
+				 * byte every 100 ms, 30 times: then the bearer is dead; and the phone's own cell search takes its time */
+	unsigned deaf_kept;	/* mhz20: once, from this long (ms) after the first link's start, no Msg3 is heard until the phone has searched the cell */
+	unsigned refuses;	/* mhz20: once, for 8 s from then on, an RRCConnectionReject (2 s) instead of the setup */
+	unsigned every;		/* mhz20: a packet this often (ms), given up after 10 s, 24 of them */
 	unsigned noisy;		/* mhz20: % of the control captures of idle subframes whose noise passes for a timing measure */
 	bool no_regrant;	/* mhz20: after a NACK no new grant: the block is expected 8 ms on in the same place (36.321 5.4.2.2), as
 				 * phone10_sim's normal cell does; and a missing PUSCH is a NACK */
@@ -130,6 +138,7 @@ struct air {	/* what subframe n carried */
 	uint8_t mac[TOWER_CONN_BIG], size, ndi, pid;
 	bool pdsch;
 	bool order;		/* mhz20: a PDCCH order */
+	bool rep;		/* mhz20: the block again after a NACK: no size */
 };
 static struct air air[NAIR];
 static struct { long n; int kind; struct esp_sdr_pusch_allocation a; uint8_t mac[200]; size_t size; int resource, rb; double off, cfo; } burst;
@@ -246,8 +255,8 @@ static void ta_ul(long n, int got, bool ok)
 		const struct air *a = &air[(n - 4) % NAIR];
 		res->acks++;
 		res->blind += !a->dl;
-		if (a->dl && !a->ta) c.dl_acked = true;	/* the cell does not repeat it, read or not */
-		res->false_ack += a->dl && !a->ta && !block_read();
+		if (a->dl && a->pid == 3) c.dl_acked = true;	/* the cell does not repeat it, read or not */
+		res->false_ack += a->dl && !a->ta && a->pid != 2 && a->pid != 4 && !block_read();
 		if (a->ta && c.ta_open) c.ta_open = false, c.ta_ok = n, res->ta_acked++;
 	}
 	if (c.ta_ok != NO && n > c.ta_at + 36) c.ta_at += ta_period, c.ta_open = true;
@@ -452,10 +461,12 @@ static int rar_message(unsigned first, uint8_t *out, size_t cap)
 	res->rar++;
 	return enb_rar_pdu(e, cfg.tower ? 4 : 1, NO, out, (int)cap);
 }
+static bool refusing;
 static int msg4_message(uint8_t *out)
 {
 	struct enb_rrc_setup r = {.dsr_trans_max = 64};
 	uint8_t sdu[ENB_RRC_SETUP_BYTES];
+	if (refusing) return enb_msg4_pdu(identity, (const uint8_t[]){0x40, 1 << 5}, 2, out, 19) ? 0 : 19;	/* waitTime 2 */
 	res->msg4++;
 	return enb_rrc_sr(12, 0, 10, 1, &r) != 0 || enb_rrc_setup_message(&r, sdu) < 0 ||
 	       enb_msg4_pdu(identity, sdu, ENB_RRC_SETUP_BYTES, out, 19) != 0 ? 0 : 19;
@@ -514,13 +525,13 @@ int esp_sdr_pucch1a_stage(const struct esp_sdr_pucch1a_config *p, bool ack, floa
 {
 	(void)counts;
 	st.hz = hz;
-	st.kind = ack ? b_ack : p->resource == sr_resource && p->subframe == sr_sf && p->pci == cell_pci ? b_sr : b_none;
+	st.kind = ack ? b_ack : p->resource == sr_resource && (sr_sf > 9 || p->subframe == sr_sf) && p->pci == cell_pci ? b_sr : b_none;
 	spend(ack ? 2600 : sync_words ? 4700 : 4000);
 	return 0;
 }
 int esp_sdr_pusch_block_size(const struct esp_sdr_pusch_allocation *a)
 {
-	return a->rb_count == 1 && a->mcs == 0 ? 2 : a->rb_count == 3 && a->mcs == 0 ? 7 : a->rb_count == 3 && a->mcs == 2 ? 18 :
+	return a->rb_count == 1 && a->mcs == 0 ? 2 : a->rb_count == 2 && a->mcs == 0 ? 4 : a->rb_count == 3 && a->mcs == 0 ? 7 : a->rb_count == 3 && a->mcs == 2 ? 18 :
 	       a->rb_count == 8 && a->mcs == 10 ? 173 : a->rb_count == 8 && a->mcs == 4 ? 69 :
 	       a->rb_count == 8 && a->mcs == 2 ? 41 : a->rb_count == 3 && a->mcs == 5 ? 28 : -EINVAL;
 }

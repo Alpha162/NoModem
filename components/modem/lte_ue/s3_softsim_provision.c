@@ -71,15 +71,15 @@ static struct s3_lte_up_store up_store;
 static uint8_t hold_slot[2][S3_LTE_PDCP_DRB_HEADER + LTE_UE_HOLD_MTU];
 static bool hold_started, hold_told;
 /* The last packet taken, plain; again: it goes (once more) on the next link. back: that link starts with a Service Request;
- * idle: links and tries in a row that brought nothing down. */
+ * idle: tries without a bearer, and links that took a packet and gave no sign of it, in a row. */
 static uint8_t hold_ip[LTE_UE_HOLD_MTU], hold_idle;
 static size_t hold_size;
 static bool hold_again, hold_back;
-/* The last packet's time, up or down. A link that ended so soon after it was in use: back at once (now), for what the network still
- * has for us; nothing here listens to its paging. */
+/* The last packet's time, up or down. A link that ended so soon after it was in use: back at once (now), so that the next packet
+ * need not wait and what the network has for us arrives: nothing here listens to its paging. */
 static uint64_t hold_at;
-static bool hold_now;
-enum { hold_idle_max = 6 /* then a new attach */, hold_rest_s = 5 };
+static bool hold_now, hold_asked;	/* asked: nothing has come down since our last packet */
+enum { hold_idle_max = 6 /* then a new attach */, hold_answer_s = 5 };
 static const struct lte_ue_hold *hold_hooks;
 
 void s3_softsim_hold_set(const struct lte_ue_hold *hold)
@@ -124,6 +124,7 @@ static size_t hold_take(uint8_t *slot)
 	}
 	hold_again = false;
 	hold_at = sdr_cycles64();
+	hold_asked = true;
 	memcpy(slot + S3_LTE_PDCP_DRB_HEADER, hold_ip, hold_size);
 	return hold_size;
 }
@@ -132,18 +133,27 @@ bool s3_softsim_hold_on(void)
 {
 	const struct lte_ue_hold *h = hold_hooks;
 	const struct s3_lte_srb1_tx *tx = &up_state.tx;
-	hold_idle = up_state.rx.pdus || up_state.status_pdus ? 0U : hold_idle + 1U;
+	const bool open = tx->submitted < tx->length || up_state.acked_sn != tx->next_sequence || up_state.rx.seg_so || up_state.rx.sdu_open;
+	if (hold_started && (!open || up_state.rx.pdus || up_state.status_pdus)) hold_idle = 0;
+	else hold_idle += lte_ue_get()->facts.access_ret != -ECONNREFUSED;	/* told to wait: that is no failure */
+	const uint64_t ago = (sdr_cycles64() - hold_at) / (1000000U * SDR_CYCLES_PER_US);
+	/* The last packet goes again: not confirmed, its answer half here, or none yet: a cell that lets go confirms and drops it. */
+	hold_again |= hold_started && hold_size && (open || (hold_asked && ago < hold_answer_s));
+	if (hold_started) hold_now = ago < CONFIG_LTE_UE_STAY_S;
+	if (hold_idle >= hold_idle_max && !hold_again) hold_idle = 0, hold_now = false;	/* nothing waits for it: later */
 	hold_back = hold_told && (session()->bearer.flags & S3_LTE_BEARER_TMSI) && nas_sec()->state == S3_LTE_NAS_SEC_ACTIVE &&
 		    hold_idle < hold_idle_max;
-	hold_again |= hold_started && hold_size && (tx->submitted < tx->length || up_state.acked_sn != tx->next_sequence);
-	if (hold_started) hold_now = sdr_cycles64() - hold_at < (uint64_t)hold_rest_s * 1000000U * SDR_CYCLES_PER_US;
 	ss_memzero(&up_state, sizeof(up_state));
 	hold_started = text_silent = false;
 	if (texts.sent) text_failed();	/* its report was this link's */
 	while (hold_back && !hold_again && !hold_now && !text_waits() && s3_softsim_hold_keep()) {
 		hold_size = h->next_ul(h->arg, hold_ip, sizeof(hold_ip));
 		hold_again = hold_size != 0;
-		if (!hold_again) sdr_sleep_ms(20);
+		if (hold_again) break;
+#if CONFIG_LTE_CELL_20MHZ
+		ue20_rest();
+#endif
+		sdr_sleep_ms(20);
 	}
 	return hold_back && s3_softsim_hold_keep();
 }
@@ -224,7 +234,7 @@ int s3_softsim_udp_rx_mac(const uint8_t *mac, size_t size, unsigned delta)
 {
 	const uint16_t was = up_state.rx.pdus;
 	const int rc = s3_lte_up_rx_mac(&up_state, &session()->as, mac, size, delta);
-	if (up_state.rx.pdus != was) hold_at = sdr_cycles64();
+	if (up_state.rx.pdus != was) hold_at = sdr_cycles64(), hold_asked = false;
 	return rc;
 }
 

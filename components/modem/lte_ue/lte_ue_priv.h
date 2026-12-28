@@ -374,6 +374,7 @@ SDR_NOINLINE void rach_dl_session(struct lte_ue *ue, struct rach_setup_uplink *s
 /* The 20 MHz phone (lte_ue_20.c, lte_ue_20_find.c; built with LTE_CELL_20MHZ). ue20_sign_in: one sign-in and its link, the
  * facts for the outcome in ue->facts; khz 0: the cell of ue20_cell(). Returns 0 once the session ran, else -errno. */
 int ue20_sign_in(struct lte_ue *ue, int32_t khz, unsigned pci);
+void ue20_rest(void);	/* called often between two links */
 /* The found cell whose turn it is (kHz), 0: none yet (one look per call). Then how it went: a link, or never one. */
 int32_t ue20_cell(void);
 void ue20_cell_done(bool good, bool never);
