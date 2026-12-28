@@ -102,9 +102,10 @@ static IRAM_ATTR enum esp_sdr_tx_slot next_bank(void *user, uint32_t k, uint32_t
  * own phone's may lie on each other, and so their messages: both are read, the stronger one from a quarter of its chips, as two whole readings take
  * longer than a slot. */
 static struct ear_rec *rec;
-static struct ear_code *code;
-static union { int32_t e[1024 * EAR_SEGS + 32 * places + 1]; struct ear_msg msg; } *work;	/* first for the knock, then for the message */
-static struct ear_msg *own_msg;
+extern const struct ear_code umts_cell_code;	/* gen_code.py's, in the flash: read in order, 0.3 ms a silence at most; as bytes in RAM the search would lose more */
+/* First for the knock, then for the messages, at last to decode them: */
+static union { int32_t e[1024 * EAR_SEGS + 32 * places + 1]; struct { struct ear_sym sym[2]; struct ear_desk desk; }; uint8_t trace[EAR_TRACE] __attribute__((aligned(16))); } work;
+static struct ear_msg msg[2];	/* of the knock that is answered; our own phone's under it */
 static struct {
 	volatile uint32_t turn, dealt;      /* silences begun, dealt with */
 	volatile bool on, message;          /* the receive stream runs; which silence */
@@ -137,23 +138,23 @@ static bool come(double to)
  * control part's power decides. */
 static double fine(double at, int sig, bool thin)
 {
-	void (*const slot)(const struct ear_code *, const struct ear_rec *, double, double, int, int, struct ear_msg *) = thin ? ear_rach_thin : ear_rach_slot;
+	void (*const slot)(const struct ear_code *, const struct ear_rec *, double, double, int, int, struct ear_sym *, struct ear_desk *) = thin ? ear_rach_thin : ear_rach_slot;
 	float top = 0;
 	int shift = 0;
 	for (int d = -2; d <= 2; d++) {
 		float pw = 0;
-		slot(code, rec, at + 0.5 * d * ear.step, ear.step, sig, 0, &work->msg);       /* (slot 0 sets the tables) */
-		slot(code, rec, at + 0.5 * d * ear.step, ear.step, sig, 3, &work->msg);
-		for (int k = 30; k < 40; k++) pw += work->msg.zc[k][0] * work->msg.zc[k][0] + work->msg.zc[k][1] * work->msg.zc[k][1];
+		slot(&umts_cell_code, rec, at + 0.5 * d * ear.step, ear.step, sig, 0, &work.sym[0], &work.desk);       /* (slot 0 sets the tables) */
+		slot(&umts_cell_code, rec, at + 0.5 * d * ear.step, ear.step, sig, 3, &work.sym[0], &work.desk);
+		for (int k = 30; k < 40; k++) pw += work.sym[0].zc[k][0] * work.sym[0].zc[k][0] + work.sym[0].zc[k][1] * work.sym[0].zc[k][1];
 		if (pw > top) top = pw, shift = d;
 	}
 	return at + 0.5 * shift * ear.step;
 }
 
-static bool done(struct ear_msg *m, int i)
+static bool done(int i)
 {
-	const bool good = ear_rach_end(m);
-	if (!good) return false;
+	const struct ear_msg *const m = &msg[i];
+	if (!ear_rach_end(&msg[i], work.trace)) return false;
 	while (ear.block[i].size) vTaskDelay(1);
 	memcpy(ear.block[i].b, m->block, sizeof(m->block)), ear.block[i].size = (uint8_t)(m->size / 8);
 	return true;
@@ -174,17 +175,17 @@ static void ear_task(void *arg)
 			const double from = zero + (TURNS_LATE - 8 * places) * step;
 			best.ratio = own.ratio = 0;
 			if (from < 0 || !come(from + (512.0 * EAR_SEGS + 16.0 * places + 24.0) * step)) continue;
-			ear_rec_front(rec, from, step, 1024 * EAR_SEGS + 32 * places + 1, work->e);      /* all places in one piece: the ring is the cell's again soon */
+			ear_rec_front(rec, from, step, 1024 * EAR_SEGS + 32 * places + 1, work.e);      /* all places in one piece: the ring is the cell's again soon */
 			for (int i = 0; i < places; i++) {
 				struct ear_hit hit, mine;
-				ear_prach(code, work->e + 32 * i, 33, &hit, TURNS_OWN, &mine);
+				ear_prach(&umts_cell_code, work.e + 32 * i, 33, &hit, TURNS_OWN, &mine);
 				if (hit.ratio > best.ratio) best = hit, at = from + (16.0 * i + 0.5 * hit.at) * step;
 				if (mine.ratio > own.ratio) own = mine, own_at = from + (16.0 * i + 0.5 * mine.at) * step;
 			}
 			late = (float)((at - zero) / step);
 			/* Ours is read beside a shop phone's only if that one is strong enough for the thin reading (120: 5 dB over ours at its step 2) and
 			 * ours lies where it does when it is alone. */
-			if (best.sig == TURNS_OWN || own.ratio <= EAR_KNOCK || best.ratio < 120.0f || set.big || !own_msg || (ear.own_at != 0 && fabsf((float)((own_at - zero) / step) - ear.own_at) >= 3.0f)) own.ratio = 0;
+			if (best.sig == TURNS_OWN || own.ratio <= EAR_KNOCK || best.ratio < 120.0f || set.big || (ear.own_at != 0 && fabsf((float)((own_at - zero) / step) - ear.own_at) >= 3.0f)) own.ratio = 0;
 			if (best.ratio > EAR_KNOCK && (best.sig == WCDMA_RACH_SIGNATURE || best.sig == TURNS_OWN)) {
 				ear.knocks++, umts_cell_heard = ms() | 1U, t0 = (uint32_t)ear.t0;
 				if (turns_answered(ear.frame)) g.ai = 16U | (uint32_t)best.sig, ear.beside += own.ratio > 0;     /* the answer goes to the phone's next knock */
@@ -198,13 +199,14 @@ static void ear_task(void *arg)
 		if (come(at + (2560.0 * 4 + 1.0) * step + 2.0)) { const double by_time = at; at = fine(at, best.sig, two), late += (float)((at - by_time) / step); }
 		int s = 0;
 		for (; s < EAR_SLOTS && come((two && own_at > at ? own_at : at) + 2560.0 * (s + 1) * step + 2.0); s++) {
-			(two ? ear_rach_thin : ear_rach_slot)(code, rec, at, step, best.sig, s, &work->msg);
-			if (two) ear_rach_slot(code, rec, own_at, step, TURNS_OWN, s, own_msg);	/* (at the place its knock gave: under the other's its control part is too weak to say) */
+			(two ? ear_rach_thin : ear_rach_slot)(&umts_cell_code, rec, at, step, best.sig, s, &work.sym[0], &work.desk);
+			if (two) ear_rach_slot(&umts_cell_code, rec, own_at, step, TURNS_OWN, s, &work.sym[1], &work.desk);	/* (at the place its knock gave: under the other's its control part is too weak to say) */
 		}
-		const bool good = s == EAR_SLOTS && done(&work->msg, 0);
-		ear.good += good, ear.bad += !good, ear.db = work->msg.snr_db;
+		for (int i = 0; s == EAR_SLOTS && i <= two; i++) ear_rach_soft(&work.sym[i], &msg[i]);	/* both, before the decoder's work space lies over them */
+		const bool good = s == EAR_SLOTS && done(0);
+		ear.good += good, ear.bad += !good, ear.db = msg[0].snr_db;
 		if (good && best.sig == TURNS_OWN) ear.own_at = late;
-		if (two) ear.beside_good += s == EAR_SLOTS && done(own_msg, 1);
+		if (two) ear.beside_good += s == EAR_SLOTS && done(1);
 	}
 }
 
@@ -282,21 +284,18 @@ static void rest(void)
 }
 
 /* The chip's own fast RAM. (MALLOC_CAP_INTERNAL alone also gives the 8 KB of RTC RAM when the rest is short: 1.7 times slower.) */
-static void *room(size_t bytes) { return heap_caps_aligned_alloc(16, bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA); }
-/* Outside the chip, where there is such RAM: what only core 0 reads. */
-static void *outside(size_t bytes) { void *const p = heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM); return p ? p : room(bytes); }
+static struct { unsigned size, largest; } lacks;	/* the first piece that was not to be had */
+static void *room(size_t bytes)
+{
+	void *const p = heap_caps_aligned_alloc(16, bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+	if (!p && !lacks.size) lacks.size = (unsigned)bytes, lacks.largest = (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+	return p;
+}
 
 static int sending(uint32_t seconds, int step, int32_t ppb)
 {
 	size_t words = 0;
-	if (UMTS_TURNS && !(rec = room(sizeof(*rec)))) return -ENOMEM;
-	/* The work space is a bank of the driver's (64 kbyte, never the heap's): nothing is in it before the first stream. */
-	if (wcdma_dl_init(&cell, psc, room, (double *)esp_sdr_tx_loop_buf(0, &words))) return -ENOMEM;
-	if (UMTS_TURNS) {
-		if (!(code = outside(sizeof(*code))) || !(work = outside(sizeof(*work)))) return -ENOMEM;
-		own_msg = heap_caps_malloc(sizeof(*own_msg), MALLOC_CAP_SPIRAM);        /* none: our own phone's message beside a stronger one is not read */
-		ear_code_init(code, 16 * psc);
-	}
+	if (lacks.size) return -ENOMEM;
 	g.spare = g.lead_us = INT32_MAX, g.slots = seconds * 2500U, g.begin = true;
 	while (g.begin || g.filled < ahead) vTaskDelay(1);
 	int rc = esp_sdr_init();
@@ -377,10 +376,10 @@ static void cell_task(void *arg)
 			const int rc = sending((uint32_t)v[0], (int)v[1], ppb);
 			g.on = g.fill = false;
 			P("3g: silent after %lu s (%d: %s), %d C. Banks late %lu, built in at most %lu cycles, at least %ld before the deadline; back from a silence at least %ld us before the next bank, a run's samples taken in at most %lu cycles, answers too late %lu; "
-			  "FACH %lu, paging %lu; heap at least %u, stack unused %u\n", (unsigned long)((us() - t) / 1000000U), rc, g.late ? "STOPPED, a bank was late" : g.stop == 2 ? "STOPPED, TOO HOT" : g.stop ? "stopped by a key" : cell.missing ? "STOPPED, a frame was not coded in time" :
+			  "FACH %lu, paging %lu; heap at least %u, stack unused %u; not to be had: %u bytes (the largest free piece %u)\n", (unsigned long)((us() - t) / 1000000U), rc, g.late ? "STOPPED, a bank was late" : g.stop == 2 ? "STOPPED, TOO HOT" : g.stop ? "stopped by a key" : cell.missing ? "STOPPED, a frame was not coded in time" :
 			  rc == -ENOMEM ? "STOPPED, no room for the tables" : rc ? "STOPPED, the driver's error" : "the time is over", (int)g.deg, (unsigned long)g.late, (unsigned long)g.most, (long)g.spare, (long)g.lead_us,
 			  (unsigned long)ear.most, (unsigned long)g.missed, (unsigned long)umts_cell_count.fach, (unsigned long)umts_cell_count.pch,
-			  (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL), (unsigned)uxTaskGetStackHighWaterMark(NULL));
+			  (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL), (unsigned)uxTaskGetStackHighWaterMark(NULL), lacks.size, lacks.largest);
 			rest();
 		}
 	}
@@ -389,7 +388,12 @@ static void cell_task(void *arg)
 void app_main(void)
 {
 	const temperature_sensor_config_t range = TEMPERATURE_SENSOR_CONFIG_DEFAULT(20, 100);
+	size_t words;
 	sdr_os_init();
+	/* The tables first, before any task has its stack: the free RAM is in five pieces, and none has room for more than two of the 16 KB ones. The work
+	 * space is a bank of the driver's (64 kbyte, never the heap's): nothing is in it before the first stream. */
+	if (may_send) (void)wcdma_dl_init(&cell, psc, room, (double *)esp_sdr_tx_loop_buf(0, &words));
+	if (may_send && UMTS_TURNS) rec = room(sizeof(*rec));
 	/* (without a sensor no start: the heat could not end it) */
 	g.deg = hot_stop;
 	if (temperature_sensor_install(&range, &sensor) != ESP_OK || temperature_sensor_enable(sensor) != ESP_OK) P("umts_cell: no temperature sensor\n");

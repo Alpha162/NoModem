@@ -68,25 +68,29 @@ struct ear_hit {
 void ear_prach(const struct ear_code *c, const int32_t *e, int count, struct ear_hit *hit, int own, struct ear_hit *mine);
 
 /* ---- the 20 ms message, one block of 168 or 360 bits ------------------------------------------------------------- */
+struct ear_sym {                                /* its symbols, slot by slot */
+	float zc[10 * EAR_SLOTS][2];            /* control */
+	int16_t zd[EAR_NDATA][2];               /* data: a quarter of the sums (the noise is 60 of these steps then, or 30: thin) */
+	uint32_t inner;                         /* the signature's 16 chips, 1: -1 */
+	int8_t outer[16];                       /* the control code's sign for each 16 chips */
+};
+struct ear_desk {                               /* work space of one slot: */
+	uint8_t tmp[3600];                      /* its bytes, */
+	int32_t pk[256];                        /* a byte's value, I x 65536 + Q */
+};
 struct ear_msg {
 	uint8_t block[(EAR_TB + 7) / 8];        /* first bit = top bit of block[0] */
 	int size;                               /* the block's bits: 168 or 360, as the TFCI says */
 	float snr_db, hz;                       /* the pilot over the noise, a control symbol (256 chips); the carrier's offset (within +-7 kHz) */
-	union {                                 /* work: control and data symbols, then the decoder's choices */
-		struct { float zc[300][2], zd[EAR_NDATA][2]; };
-		uint8_t trace[32 * EAR_STEPS];
-	};
-	int8_t coded[2 * EAR_STEPS];
-	uint8_t bits[EAR_STEPS], tmp[3600];     /* tmp: a slot's bytes */
-	int32_t pk[256];                        /* a byte's value, I x 65536 + Q */
-	uint32_t inner;                         /* the signature's 16 chips, 1: -1 */
-	int8_t outer[16];                       /* the control code's sign for each 16 chips */
+	int8_t coded[2 * EAR_STEPS];            /* the soft bits */
 };
+enum { EAR_TRACE = 33 * EAR_STEPS };            /* the decoder's work space: its choices, the bits */
 /* Slot by slot (s = 0 .. 29) while the ring fills: the message with signature sig whose first chip begins at byte `at`; the ring must hold the bytes
  * to at + 2560 (s + 1) step + 2. thin: from a quarter of the chips, in a third of the time: 6 dB are given away, blocks of 168 bits only. */
-void ear_rach_slot(const struct ear_code *c, const struct ear_rec *r, double at, double step, int sig, int s, struct ear_msg *m);
-void ear_rach_thin(const struct ear_code *c, const struct ear_rec *r, double at, double step, int sig, int s, struct ear_msg *m);
-int ear_rach_end(struct ear_msg *m);        /* then: is the CRC right? */
+void ear_rach_slot(const struct ear_code *c, const struct ear_rec *r, double at, double step, int sig, int s, struct ear_sym *m, struct ear_desk *d);
+void ear_rach_thin(const struct ear_code *c, const struct ear_rec *r, double at, double step, int sig, int s, struct ear_sym *m, struct ear_desk *d);
+void ear_rach_soft(struct ear_sym *m, struct ear_msg *out);     /* then: the soft bits; m is not needed any more: trace may lie over it */
+int ear_rach_end(struct ear_msg *m, uint8_t trace[EAR_TRACE]);  /* and the block: is its CRC right? */
 
 /* ---- the cell's own time, from its downlink, for an ear on a board of its own (ear_sync.c) ------------------------------- */
 struct ear_cell { double t; int slot; float ratio, hz; };   /* a slot's start in samples of the capture, its number, the best against the second, the carrier */

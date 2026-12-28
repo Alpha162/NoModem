@@ -52,15 +52,14 @@ void ear_rec_front(const struct ear_rec *r, double at, double step, int n, int32
  * Both codes are the signature's 16 chips again and again, the control code with a sign for each 16. The chip's bytes are added
  * packed (I x 65536 + Q) with the sign of c1 and the 16 chips; a0 are those with w = 0, a1 with w = 1: the code's conjugate is c1 (1 - j) or
  * c1 (1 + j), taken once for each 16 chips. */
-static inline __attribute__((always_inline)) void slot(const struct ear_code *c, const struct ear_rec *r, double at, double step, int sig, int s, struct ear_msg *m, const unsigned thin)
+static inline __attribute__((always_inline)) void slot(const struct ear_code *c, const struct ear_rec *r, double at, double step, int sig, int s, struct ear_sym *m, struct ear_desk *desk, const unsigned thin)
 {
 	const int32_t stepq = (int32_t)(step * 65536.0), over = stepq - 65536;
-	const int32_t *const pk256 = m->pk;
+	const int32_t *const pk256 = desk->pk;
 
 	if (!s) {
 		m->inner = 0;
 		for (unsigned i = 0; i < 16; i++) m->inner |= wcdma_ovsf(4, (unsigned)sig, i) << i, m->outer[i] = (int8_t)(1 - 2 * (int)wcdma_ovsf(8, 16U * (unsigned)sig + 15, 16 * i));
-		for (unsigned v = 0; v < 256; v++) m->pk[v] = pk(v);
 	}
 	const double p = at + (double)s * 2560.0 * step;        /* the slot's first chip begins here */
 	const uint32_t k = (uint32_t)ceil(p - 0.5);             /* the first byte whose middle is in it */
@@ -68,16 +67,17 @@ static inline __attribute__((always_inline)) void slot(const struct ear_code *c,
 	int32_t d = -(int32_t)(((double)k + 0.5 - p) * 65536.0);        /* from the next byte's middle to this chip's begin, in bytes x 65536 */
 	const uint8_t *b = q < r->len[0] ? r->seg[0] + q : r->seg[1] + (q - r->len[0]);
 
-	if (q < r->len[0] ? q + sizeof(m->tmp) > r->len[0] : q + sizeof(m->tmp) > r->total) {  /* the slot's bytes lie over an end of the ring's memory: in one piece */
+	if (q < r->len[0] ? q + sizeof(desk->tmp) > r->len[0] : q + sizeof(desk->tmp) > r->total) {  /* the slot's bytes lie over an end of the ring's memory: in one piece */
 		struct it i;
 
 		it_at(&i, r, k);
-		for (unsigned j = 0; j < sizeof(m->tmp); j++) m->tmp[j] = (uint8_t)it_next(&i);
-		b = m->tmp;
+		for (unsigned j = 0; j < sizeof(desk->tmp); j++) desk->tmp[j] = (uint8_t)it_next(&i);
+		b = desk->tmp;
 	}
-	if (!thin) {    /* A steady part in the slot (the ear's own offset, a carrier's leak near ours) is noise to every symbol: the mean of
+	if (thin) for (unsigned v = 0; v < 256; v++) desk->pk[v] = pk(v);
+	else {          /* A steady part in the slot (the ear's own offset, a carrier's leak near ours) is noise to every symbol: the mean of
 	                 * every 8th byte comes out of the bytes' values. (Not for a strong message: that has the level to spare.) */
-		int32_t mi = 0, mq = 0, *to = m->pk;
+		int32_t mi = 0, mq = 0, *to = desk->pk;
 
 		for (unsigned j = 0; j < 3552; j += 8) mi += ear_value[b[j] >> 4], mq += ear_value[b[j] & 15];
 		mi = (mi + (mi < 0 ? -222 : 222)) / 444, mq = (mq + (mq < 0 ? -222 : 222)) / 444;
@@ -111,19 +111,19 @@ static inline __attribute__((always_inline)) void slot(const struct ear_code *c,
 				di += ri, dq += rq, ci += m->outer[blk] * ri, cq += m->outer[blk] * rq;
 			}
 			if ((blk & 3U) == 3U) {
-				float *const z = m->zd[PER * s + 4 * sym + (int)(blk >> 2)];
+				int16_t *const z = m->zd[PER * s + 4 * sym + (int)(blk >> 2)];
 
-				z[0] = (float)di, z[1] = (float)dq, di = dq = 0;
+				z[0] = (int16_t)((di + 2) >> 2), z[1] = (int16_t)((dq + 2) >> 2), di = dq = 0;
 			}
 		}
 		m->zc[10 * s + sym][0] = (float)cq, m->zc[10 * s + sym][1] = (float)-ci;       /* / j */
 	}
 }
-WCDMA_HOT void ear_rach_slot(const struct ear_code *c, const struct ear_rec *r, double at, double step, int sig, int s, struct ear_msg *m) { slot(c, r, at, step, sig, s, m, 0); }
+WCDMA_HOT void ear_rach_slot(const struct ear_code *c, const struct ear_rec *r, double at, double step, int sig, int s, struct ear_sym *m, struct ear_desk *d) { slot(c, r, at, step, sig, s, m, d, 0); }
 /* A quarter of the chips (32 of each 128: two of the control code's signs, which keep the data out of it): for a message 20 dB over the
  * noise, at a third of the time; 6 dB are given away. Blocks of 168 bits only (a data bit of the 360-bit block is 64 chips). Not in the
  * chip's fast code memory: the one-board cell has no kilobyte of it left. */
-void ear_rach_thin(const struct ear_code *c, const struct ear_rec *r, double at, double step, int sig, int s, struct ear_msg *m) { slot(c, r, at, step, sig, s, m, 6); }
+void ear_rach_thin(const struct ear_code *c, const struct ear_rec *r, double at, double step, int sig, int s, struct ear_sym *m, struct ear_desk *d) { slot(c, r, at, step, sig, s, m, d, 6); }
 
 static void turn(float z[2], float co, float si)        /* by -angle */
 {
@@ -132,7 +132,7 @@ static void turn(float z[2], float co, float si)        /* by -angle */
 	z[1] = z[1] * co - z[0] * si, z[0] = a;
 }
 
-int ear_rach_end(struct ear_msg *m)
+void ear_rach_soft(struct ear_sym *m, struct ear_msg *out)
 {
 	float a1[2] = {0, 0}, a10[2] = {0, 0}, h[SLOTS][2], sum[2], pw = 0, noise = 0;
 	uint8_t inv30[30];
@@ -166,15 +166,20 @@ int ear_rach_end(struct ear_msg *m)
 	turn(a10, cosf(10.0f * d1), sinf(10.0f * d1));
 	const float per = (d1 + atan2f(a10[1], a10[0]) / 10.0f) / 256.0f;       /* radians a chip */
 
-	m->hz = per * 3.84e6f / 6.2831853f;
+	out->hz = per * 3.84e6f / 6.2831853f;
 	/* The carrier off, at each symbol's middle: data symbols at 32, 96, .. chips, control symbols at 128, 384, .. */
 	float ph[2] = {1, 0};
 	const float co = cosf(32.0f * per), si = -sinf(32.0f * per);
 
 	for (int n = 1; n < 8 * 10 * SLOTS; n++) {
 		turn(ph, co, si);                       /* ph = (cos, sin) of the carrier's angle after 32 n chips */
-		if (n & 1) turn(m->zd[n >> 1], ph[0], ph[1]);
-		else if ((n & 7) == 4) turn(m->zc[n >> 3], ph[0], ph[1]);
+		if (n & 1) {
+			int16_t *const z = m->zd[n >> 1];
+			float a[2] = {z[0], z[1]};
+
+			turn(a, ph[0], ph[1]);
+			z[0] = (int16_t)lrintf(a[0]), z[1] = (int16_t)lrintf(a[1]);
+		} else if ((n & 7) == 4) turn(m->zc[n >> 3], ph[0], ph[1]);
 	}
 	for (int s = 0; s < SLOTS; s++) {
 		h[s][0] = h[s][1] = 0;
@@ -186,7 +191,7 @@ int ear_rach_end(struct ear_msg *m)
 		}
 		pw += h[s][0] * h[s][0] + h[s][1] * h[s][1];
 	}
-	m->snr_db = 10.0f * log10f(pw * 7.0f / (noise + 1e-9f) + 1e-9f);
+	out->snr_db = 10.0f * log10f(pw * 7.0f / (noise + 1e-9f) + 1e-9f);
 	/* The channel: a slot's with its neighbours'. The TFCI's 2 bits a slot along it: the word of format 1 (25.212 4.3.3: b0 first, 30 of
 	 * its 32 bits in each frame) or all zeros. */
 	float one = 0, mean = 0;
@@ -205,7 +210,7 @@ int ear_rach_end(struct ear_msg *m)
 	}
 	const int big = one > mean, sf = big ? 1 : 2, coded = big ? 384 : 192, rows = PER / sf / 2;     /* data symbols a bit; coded bits and the 2nd interleaver's rows a frame */
 
-	m->size = big ? 360 : 168;
+	out->size = big ? 360 : 168;
 	/* Soft bits; the repeats added (25.212 4.2.7.5: e_ini 1, e_plus 2 x coded, e_minus 2 x (sent - coded)); both interleavers back.
 	 * Twice: for the mean size, then to the decoder's scale. */
 	mean = 0;
@@ -218,7 +223,7 @@ int ear_rach_end(struct ear_msg *m)
 				for (int more = 1; more; more = e <= 0, e += more ? 2 * coded : 0, u++) {
 					/* the u-th bit of the frame before the 2nd interleaver: sent j-th, in column j / rows (col30), row j % rows */
 					const int j = rows * inv30[u % 30] + u / 30, s = 15 * f + j * sf / PER;
-					const float *z = m->zd[PER * 15 * f + j * sf];
+					const int16_t *z = m->zd[PER * 15 * f + j * sf];
 
 					v += z[0] * h[s][0] + z[1] * h[s][1];
 					if (!big) v += z[2] * h[s][0] + z[3] * h[s][1];
@@ -226,13 +231,18 @@ int ear_rach_end(struct ear_msg *m)
 				if (!pass) mean += fabsf(v) / (float)(2 * coded);
 				else {
 					v *= 24.0f / (mean + 1e-9f);
-					m->coded[2 * i + f] = (int8_t)(v > 127.0f ? 127 : v < -127.0f ? -127 : (int)v);   /* 1st interleaver, 2 columns: frame f has the bits f, f + 2, .. */
+					out->coded[2 * i + f] = (int8_t)(v > 127.0f ? 127 : v < -127.0f ? -127 : (int)v);   /* 1st interleaver, 2 columns: frame f has the bits f, f + 2, .. */
 				}
 			}
-	wcdma_viterbi(m->coded, (unsigned)coded, 2, 16, m->bits, m->trace);     /* (the symbols are not needed any more: the choices lie over them) */
+}
+
+int ear_rach_end(struct ear_msg *m, uint8_t trace[EAR_TRACE])
+{
+	uint8_t *const bits = trace + 32 * EAR_STEPS;
 	int any = 0;
 
+	wcdma_viterbi(m->coded, (unsigned)m->size + 24, 2, 16, bits, trace);
 	memset(m->block, 0, sizeof(m->block));
-	for (int i = 0; i < m->size; i++) m->block[i >> 3] |= (uint8_t)(m->bits[i] << (7 - (i & 7))), any |= m->bits[i];
-	return any && wcdma_crc_good(m->bits, (unsigned)m->size, 16);  /* silence decodes to a block of zeros, whose CRC is zeros too */
+	for (int i = 0; i < m->size; i++) m->block[i >> 3] |= (uint8_t)(bits[i] << (7 - (i & 7))), any |= bits[i];
+	return any && wcdma_crc_good(bits, (unsigned)m->size, 16);     /* silence decodes to a block of zeros, whose CRC is zeros too */
 }
