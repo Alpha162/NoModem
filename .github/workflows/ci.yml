@@ -62,6 +62,8 @@ jobs:
           cc -std=c11 -Wall -Wextra -Icomponents/common/lte_phy -Icomponents/common/lte_phy/include -I"$RUNNER_TEMP/sdk" \
             scripts/test_cell_regs.c components/common/lte_phy/cell_regs.c -o "$RUNNER_TEMP/cell_regs"
           "$RUNNER_TEMP/cell_regs"
+      - name: "lte_phy: four-port PBCH retry"
+        run: sh components/common/lte_phy/tests/pbch.sh -fsanitize=address,undefined -fno-sanitize-recover=all
       - name: "lte20: PDSCH resource elements on odd PRB grids"
         run: |
           cc -std=c11 -Wall -Wextra -Icomponents/modem/lte20 scripts/test_lte20_grid.c -o "$RUNNER_TEMP/lte20_grid"
