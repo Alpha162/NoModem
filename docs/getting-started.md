@@ -447,6 +447,7 @@ They need no board and send nothing. Linux, a C compiler with 32-bit support (`g
 | Script | What |
 |---|---|
 | `components/common/lte_sec/host/build.sh run` | Keys and ciphers against published values |
+| `components/common/sms/host/run.sh` | Text messages: alphabets, long ones, copies, memory full |
 | `components/modem/lte_ue/host/srb1_loss_test.sh`, `phone10_sim.sh`, `mhz20_sim.sh` | The 4G phone: lost messages, and whole links in a simulation |
 | `components/tower/core/host/build.sh run`, `inet_test.sh`, `components/tower/enb/host/run.sh` | The 4G cell: sign-in, internet, radio side |
 | `components/common/nr_l3/host/run.sh` | 5G messages, keys, phone and cell against each other |
@@ -454,6 +455,6 @@ They need no board and send nothing. Linux, a C compiler with 32-bit support (`g
 | `components/common/umts/host/run.sh` | 3G ciphers against published values, messages, phone and cell against each other |
 | `components/tower/umts/host/run.sh` | The 3G apps themselves, each a process, over a made-up cable |
 
-The checks on GitHub run these. Three more are optional and not run there: `components/common/nr/host/run.sh` needs recordings
-of 5G cells and `components/tower/nr/host/run.sh` srsRAN 4G's source and build (it judges the 5G cell's signals), which are not
-in the repository; `components/tower/core/host/inet_sim.py` tests `internet.py` with a made-up phone and needs `sudo`.
+The checks on GitHub run these. Four more are optional and not run there: `components/common/nr/host/run.sh` needs recordings
+of 5G cells and `components/tower/nr/host/run.sh` srsRAN 4G's source and build (it judges the 5G cell's signals), as does
+`components/modem/lte_ue/host/srsran/run.sh` (the 4G phone's signals, both ways): they are not in the repository; `components/tower/core/host/inet_sim.py` tests `internet.py` with a made-up phone and needs `sudo`.
