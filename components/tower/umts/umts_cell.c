@@ -32,7 +32,7 @@ static struct {
 	bool on, waits, there, plays;	/* on: it is sent; there: the phone has been heard on it (until then its blocks go out on the FACH as well) */
 	int who, steps;			/* steps of the phone's power still to order */
 	struct dch_dl plan;
-	uint8_t tti[UMTS_TURNS ? 1 : 4 * DCH_FRAME], held[UMTS_DCH];
+	uint8_t tti[UMTS_TURNS ? 1 : 4 * 600], held[UMTS_DCH];
 	uint32_t rach, heard;		/* when the phone was last heard on the RACH after the call's setup went out; on the channel */
 	uint8_t speech[UMTS_TURNS ? 1 : 8][32], in, out;	/* the far end's frames */
 } dd;
@@ -82,7 +82,7 @@ void umts_cell_begin(struct wcdma_dl *c, const struct umts_cell_set *set)
 	cell = c, cipher = set->cipher;
 	page.on = false, umts_cell_count = (struct umts_cell_count){0}, umts_cell_two = 0;
 	memset(&dd, 0, sizeof(dd)), memset(boxes, 0, sizeof(boxes)), memset(&told, 0, sizeof(told));
-	if (!UMTS_TURNS) dch_dl_plan(&dd.plan);
+	if (!UMTS_TURNS) dch_dl_plan(&dd.plan, &dch_down[DCH_CALL]);
 	memcpy(net.ue_ip, (const uint8_t[]){10, 45, 0, 2}, 4), memcpy(net.ip, (const uint8_t[]){10, 45, 0, 1}, 4);
 	net.tac[0] = (uint8_t)(si.lac >> 8), net.tac[1] = (uint8_t)si.lac, net.tmsi[3] = 1, net.t3412 = 0xe0, net.apn = "\3lab", net.host = "\5tower\3lab";
 	net.post = (struct nr_post){boxes, (unsigned)have, "15550100", text_in, NULL};
@@ -93,7 +93,7 @@ void umts_cell_begin(struct wcdma_dl *c, const struct umts_cell_set *set)
 
 /* The call's dedicated channel */
 
-/* channel i's interval in dd.tti: at most 4 frames each, and all channels' bits of a frame are at most DCH_FRAME */
+/* channel i's interval in dd.tti: at most 4 frames each, and all channels' bits of a frame are at most 600 */
 static uint8_t *interval(unsigned i)
 {
 	unsigned at = 0;
@@ -135,8 +135,8 @@ static void calls(uint32_t now)
 	if (now - dd.heard > 15000) dd.heard = now, umts_core_hangup(&cores[dd.who]);
 }
 
-/* Frame f of it: 600 bits. */
-static void dedicated(uint32_t f, uint8_t out[DCH_FRAME])
+/* Frame f of it. */
+static void dedicated(uint32_t f, uint8_t out[DCH_AIR])
 {
 	/* Power commands (25.214 5.1.2.2.3, algorithm 2: five slots alike move the phone's power 1 dB, anything else leaves it): 0 and 1 in turn, across
 	 * the frames too (by algorithm 1 that would be 1 dB up and down in turn); a step: the frame's first five alike. */
@@ -161,13 +161,13 @@ static void dedicated(uint32_t f, uint8_t out[DCH_FRAME])
 		dch_dl_tti(&dd.plan, 1, kind == 7, b, interval(1));
 		dch_dl_tti(&dd.plan, 2, kind == 7, c, interval(2));
 	}
-	for (unsigned i = 0; i < DCH_TRCHS; i++) part[i] = interval(i) + f % dch_down.t[i].frames * dd.plan.h[i];
-	dch_dl_frame(&dd.plan, part, tpc, out);
+	for (unsigned i = 0; i < DCH_TRCHS; i++) part[i] = interval(i) + f % dd.plan.c->t[i].frames * dd.plan.h[i];
+	dch_dl_frame(&dd.plan, part, 0, tpc, out);
 }
 
 void umts_cell_frame(uint32_t f, uint32_t now)
 {
-	uint8_t bch[31], down[UMTS_BLOCK], dpch[UMTS_TURNS ? 1 : DCH_FRAME];
+	uint8_t bch[31], down[UMTS_BLOCK];
 	const uint8_t *data = NULL;
 	const char *const called = page.on ? NULL : umts_core_page(cores, phones, now, page.block);
 	/* In the S-CCPCH frame after the phone's next occasion (25.304 8.3), its indicator in the PICH frame that begins in the occasion's (25.211 5.3.3.10). */
@@ -188,10 +188,10 @@ void umts_cell_frame(uint32_t f, uint32_t now)
 		if (!dd.waits || !dd.there) data = down, umts_cell_count.fach++, said("down", down, umts_block_size(down));
 	}
 	const unsigned size = data ? umts_block_size(data) : 0;
-	if (!UMTS_TURNS && dd.on) dedicated(f, dpch);
+	if (!UMTS_TURNS && dd.on) dedicated(f, cell->dpch[f % 4U]);
 	if (paged && size == UMTS_BIG) page.frame += 128, paged = false;			/* both do not fit: at the phone's next occasion */
 	wcdma_bch_block(f & 4094U, bch);
-	wcdma_frame_code(&cell->ring[f % WCDMA_RING], f, bch, paged ? page.block : NULL, data, 8 * (int)size, paged ? page.pi : 0, dd.on ? dpch : NULL);
+	wcdma_frame_code(&cell->ring[f % WCDMA_RING], f, bch, paged ? page.block : NULL, data, 8 * (int)size, paged ? page.pi : 0, dd.on ? dd.plan.c : NULL);
 	if (paged) page.on = false, umts_cell_count.pch++, said("page", page.block, 30);
 	for (int i = 0; i < have; i++) {
 		if (told.waits[i] && !boxes[i].size) P("text: phone %d has it\n", i);
