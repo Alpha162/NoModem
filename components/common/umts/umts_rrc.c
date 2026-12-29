@@ -177,8 +177,8 @@ static void combinations(struct walk *x, const struct dch_cfg *c, bool up)
 {
 	(void)f(x, 1, 0); (void)f(x, 2, 0); (void)f(x, 3, 2); (void)f(x, 10, c->tfcs - 1U);	/* complete, numbers of 6 bits */
 	for (unsigned j = 0; j < c->tfcs; j++) {
-		unsigned ctfc = 0, weight = 1;
-		for (unsigned i = 0; i < DCH_TRCHS; i++) if (c->t[i].tfs) ctfc += weight * c->tfc[j][i], weight *= c->t[i].tfs;
+		unsigned ctfc = up ? 0 : j, weight = 1;
+		for (unsigned i = 0; up && i < DCH_TRCHS; i++) if (c->t[i].tfs) ctfc += weight * c->tfc[j][i], weight *= c->t[i].tfs;
 		(void)f(x, 1, up); (void)f(x, 6, ctfc);
 		if (!up) continue;
 		(void)f(x, 1, 0); (void)f(x, 1, j < c->tfcs - 1U);
