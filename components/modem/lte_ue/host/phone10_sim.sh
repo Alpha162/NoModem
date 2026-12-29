@@ -19,7 +19,7 @@ mkdir -p "$out/inc"
 flags="-O1 -g -std=gnu17 -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Wno-pointer-sign -Wno-unused-function \
  -Wno-missing-field-initializers -Wno-maybe-uninitialized -fno-strict-aliasing -DTOWER_HOST=1 -DCONFIG_USE_SYSTEM_HEAP -DCONFIG_LTE_CELL_DL_MHZ=${DL_MHZ:-2140} \
  -DCONFIG_LTE_CELL_UL_MHZ=$((${DL_MHZ:-2140} - 190)) \
- -DCONFIG_LTE_UE_STAY_S=60 -DCONFIG_LTE_BOARD_XTAL_PPB=1 -DCONFIG_LTE_BOARD_PRACH_BIAS_HZ=0 -DCONFIG_LTE_BOARD_PUSCH_BIAS_HZ=0 \
+ -DCONFIG_LTE_BOARD_XTAL_PPB=1 -DCONFIG_LTE_BOARD_PRACH_BIAS_HZ=0 -DCONFIG_LTE_BOARD_PUSCH_BIAS_HZ=0 \
  -I$here/sim_inc -I$out/inc -I$modem/lte_ue -I$modem/lte_ue/include -I$modem/phy10 -I$common/lte_phy \
  -I$common/lte_phy/include -I$common/esp_sdr/include -I$common/sdr_os/include -I$common/lte_sec/include \
  -I$common/sms/include -I$tower/core -I$tower/enb -I$tower/enb/m4 -I$uicc/include -I$ss"

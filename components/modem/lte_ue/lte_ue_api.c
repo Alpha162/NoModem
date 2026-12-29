@@ -137,6 +137,7 @@ void lte_ue_status(const lte_ue_t *ue, struct lte_ue_status *out)
 	}
 	*out = ue->status;
 	out->state = ue->state;
+	out->silent_s = (uint16_t)MIN(s3_softsim_hold_silent(), UINT16_MAX);
 }
 
 /* One attempt: its facts in, one result out */
