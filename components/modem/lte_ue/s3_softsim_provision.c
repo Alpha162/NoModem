@@ -151,7 +151,7 @@ bool s3_softsim_hold_on(void)
 		hold_again = hold_size != 0;
 		if (hold_again) break;
 #if CONFIG_LTE_CELL_20MHZ
-		ue20_rest();
+		(void)ue20_rest(0, (const uint8_t[5]){0});
 #endif
 		sdr_sleep_ms(20);
 	}

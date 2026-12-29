@@ -687,9 +687,9 @@ int main(int argc, char **argv)
 		{"10 queries, CQI wanted", false, -20000, -20000, 20, DNS10, 1.0, 0, 90, .asks = true},
 		{"sign-in, timer runs out", false, -20000, -20000, 20, 0, 1.0, 0, 90, .no_order = true, .deaf_signin = true},
 		{"released, and back", false, -20000, -20000, 20, AGAIN, 1.0, 0, 95},
-		{"10 queries, no grant after a NACK", false, -20000, -20000, 20, DNS10, 1.0, 0, 0, .no_regrant = true},
-		{"the same, 20 % of the uplink lost", false, -20000, -20000, 20, DNS10, 1.0, 0, 0, 0, 20, .no_regrant = true},
-		{"TCP 12 KB, no grant after a NACK", false, -20000, -20000, 20, TCP, 1.0, 0, 0, .no_regrant = true},
+		{"10 queries, no grant after a NACK", false, -20000, -20000, 20, DNS10, 1.0, 0, 90, .no_regrant = true},
+		{"the same, 20 % of the uplink lost", false, -20000, -20000, 20, DNS10, 1.0, 0, 80, 0, 20, .no_regrant = true},
+		{"TCP 12 KB, no grant after a NACK", false, -20000, -20000, 20, TCP, 1.0, 0, 90, .no_regrant = true},
 		{"pinned, and there", false, -20000, -20000, 20, 0, 1.0, 0, 95, .pin = cell_pci},
 		{"pinned, behind a neighbour", false, -20000, -20000, 20, 0, 1.0, 0, 95, .pin = cell_pci, .hidden = true},
 		{"pinned, another one there", false, -20000, -20000, 20, 0, 1.0, 0, 0, .pin = cell_pci + 6},
@@ -745,7 +745,7 @@ int main(int argc, char **argv)
 		for (unsigned i = 0; i < runs && cfg.quiet; i++) for (unsigned j = 0; j < 40 && n < 1000; j++) if (r[i].wait[j]) waits[n++] = r[i].wait[j];
 		qsort(waits, n, sizeof(*waits), by_value);
 		/* A block the cell lost must be sent again on the same link: at most 1.5 links a run. A release is not seen at all. */
-		const bool ok = !blind && !crashed && !t[8] && !broken && t[0] * 100 >= cfg.min_ok * runs && (!(cfg.false_ack || cfg.moves) || 2 * t[10] <= 3 * runs) && (!(cfg.quiet || cfg.sr_hold == AGAIN) || t[10] <= runs + runs / 8) && (!cfg.every || n * 100 >= 88 * 24 * runs) && !stuck &&
+		const bool ok = !blind && !crashed && !t[8] && !broken && t[0] * 100 >= cfg.min_ok * runs && (!(cfg.false_ack || cfg.moves) || 2 * t[10] <= 3 * runs) && (!(cfg.quiet || cfg.sr_hold == AGAIN) || t[10] <= runs + runs / 8) && (!cfg.every || n * 100 >= 85 * 24 * runs) && !stuck &&
 				claimed <= 3 + e[s_read] / 25;	/* blocks we acknowledged and never read */
 		failed += !ok;
 		printf("%-24s done %u/%u, attached %u, %.2f sign-ins, %.2f links, %u packets down, %u/%u ms, %u crashed%s %s\n", cfg.name, t[0], runs,

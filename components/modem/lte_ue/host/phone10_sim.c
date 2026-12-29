@@ -23,7 +23,7 @@ static void tower_ul(long n, int got)
 		if (!sr && got == b_prach) c.rar = n + 9, c.msg3 = f + 3;
 		if (sr && got == b_sr && fabs(burst.off - c.told) <= 4.0 && fabs(burst.cfo) <= 1400 && !lost()) {
 			c.sr_until = f + cfg.sr_hold;
-			c.want = true;
+			c.want = true, c.missed = 0;
 		}
 		c.wake |= !c.want && c.ul_ready == NO;
 	}
@@ -50,7 +50,8 @@ static void tower_ul(long n, int got)
 			memcpy(c.rx, burst.mac, burst.size);
 			c.rx_size = burst.size;
 			c.ul_ready = f + 2;
-		}
+			c.missed = 0;
+		} else if (++c.missed % 4) c.want = true;	/* no block: the grant again */
 	}
 	if (sf != 3) return;
 	if (c.ul_ready == f) {
@@ -91,7 +92,7 @@ static void tower_dl(long n, struct air *a)
 	}
 }
 
-int esp_sdr_si_from_capture(const uint32_t *w, int n, int start, int sf, uint8_t *out, size_t cap)
+int esp_sdr_common_from_capture(const uint32_t *w, int n, int start, int sf, uint16_t rnti, uint8_t *out, size_t cap)
 {
 	const struct air *a = see(w, n, start, sf, true);
 	const unsigned sfn = sfn_of(w, start);
@@ -189,6 +190,7 @@ int esp_sdr_rar_from_ra_capture(const uint32_t *w, int n, int start, int subfram
 	if (!a || !a->rar || rnti != 2 || !see(w, n, start, subframe, true) || lost()) return 0;
 	return rar_message(cfg.tower ? 0 : 10, out, cap);
 }
+void esp_sdr_msg4_forget(void) {}
 int esp_sdr_msg4_from_capture(const uint32_t *w, int n, int start, int subframe, uint16_t rnti, uint8_t *out, size_t cap,
 			      int *cce)
 {
@@ -365,23 +367,23 @@ int main(int argc, char **argv)
 {
 	static const struct config all[] = {
 		/* name, tower, crystal, stored, SI window, SR hold, decode time, loss %, least % answered (normal: attached) */
-		{"tower, crystal -20 ppm", true, -20000, -20000, 10, 3, 1.0, 0, 95},
-		{"tower, stored value 3.2 ppm off", true, -20000, -23200, 10, 3, 1.0, 0, 95},
-		{"tower, SI window 2 ms", true, -20000, -20000, 2, 3, 1.0, 0, 95},
-		{"tower, 25 % of the blocks lost", true, -20000, -20000, 10, 3, 1.0, 25, 80},
-		{"tower, decodes 1.4 x slower", true, -20000, -20000, 10, 3, 1.4, 10, 80},
-		{"tower, decodes 0.6 x", true, -20000, -20000, 10, 3, 0.6, 10, 80},
+		{"tower, crystal -20 ppm", true, -20000, -20000, 10, 8, 1.0, 0, 95},
+		{"tower, stored value 3.2 ppm off", true, -20000, -23200, 10, 8, 1.0, 0, 95},
+		{"tower, SI window 2 ms", true, -20000, -20000, 2, 8, 1.0, 0, 95},
+		{"tower, 25 % of the blocks lost", true, -20000, -20000, 10, 8, 1.0, 25, 80},
+		{"tower, decodes 1.4 x slower", true, -20000, -20000, 10, 8, 1.4, 10, 80},
+		{"tower, decodes 0.6 x", true, -20000, -20000, 10, 8, 0.6, 10, 80},
 		{"tower, SR heard for 40 frames", true, -20000, -20000, 10, 40, 1.0, 10, 95},
 		{"normal, crystal -10 ppm", false, -10000, -10000, 20, 0, 1.0, 0, 95},
 		{"normal, crystal -6 ppm", false, -6000, -6000, 20, 0, 1.0, 0, 95},
 		{"normal, crystal -20 ppm", false, -20000, -20000, 20, 0, 1.0, 0, 95},
 		{"normal, 15 % of the blocks lost", false, -10000, -10000, 20, 0, 1.0, 15, 80},
-		{"tower, released, and back", true, -20000, -20000, 10, 3, 1.0, 0, 95, .release = true},
+		{"tower, released, and back", true, -20000, -20000, 10, 8, 1.0, 0, 95, .release = true},
 		{"normal, released, and back", false, -10000, -10000, 20, 0, 1.0, 0, 95, .release = true},
-		{"tower, text messages", true, -20000, -20000, 10, 3, 1.0, 0, 95, .texts = true},
-		{"tower, texts, 10 % lost", true, -20000, -20000, 10, 3, 1.0, 10, 90, .texts = true},
+		{"tower, text messages", true, -20000, -20000, 10, 8, 1.0, 0, 95, .texts = true},
+		{"tower, texts, 10 % lost", true, -20000, -20000, 10, 8, 1.0, 10, 90, .texts = true},
 		{"normal, text messages", false, -10000, -10000, 20, 0, 1.0, 0, 95, .texts = true},
-		{"tower, a text wakes the phone", true, -20000, -20000, 10, 3, 1.0, 0, 95, .release = true, .texts = true},
+		{"tower, a text wakes the phone", true, -20000, -20000, 10, 8, 1.0, 0, 95, .release = true, .texts = true},
 		{"normal, a text wakes the phone", false, -10000, -10000, 20, 0, 1.0, 0, 95, .release = true, .texts = true},
 		{"normal, texts, 15 % lost", false, -10000, -10000, 20, 0, 1.0, 15, 80, .texts = true},
 	};

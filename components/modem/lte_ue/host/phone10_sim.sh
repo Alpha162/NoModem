@@ -32,7 +32,7 @@ if [ "$sim" = mhz20_sim ]; then
 	srcs="$srcs $modem/lte_ue/lte_ue_20.c $scan/pss.c $scan/sss.c $scan/synth.c $modem/lte20/lte20_rx.c $modem/lte20/lte20_ul.c"
 fi
 for f in access api session setup; do srcs="$srcs $modem/lte_ue/lte_ue_$f.c"; done
-for f in attach dl nas up; do srcs="$srcs $modem/lte_ue/s3_lte_$f.c"; done
+for f in attach msg4 dl nas up; do srcs="$srcs $modem/lte_ue/s3_lte_$f.c"; done
 srcs="$srcs $modem/lte_ue/s3_softsim.c $modem/lte_ue/s3_softsim_provision.c $modem/phy10/phy10.c $modem/phy10/phy10_ul.c \
  $modem/phy10/phy10_rach.c $modem/phy10/phy10_si.c $common/lte_phy/system_info.c $common/lte_phy/mac_pdu.c \
  $common/sms/sms.c $common/lte_sec/s3_lte_sec.c $tower/core/tower_conn.c $tower/core/tower_attach.c $tower/core/tower_core.c \

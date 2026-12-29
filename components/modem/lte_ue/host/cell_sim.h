@@ -158,6 +158,7 @@ static uint8_t identity[6], block[TOWER_CONN_BIG];
 static struct {
 	long done;		/* subframes played */
 	double told;		/* the uplink's place at the last decoded block, for the SR's windows (us) */
+	unsigned missed;	/* grants in a row without a block */
 	long rar, msg3, msg4_from, msg4_until, sr_until, grant, last_grant, dl_from, dl_until, ul_ready;
 	uint8_t rx[200], ndi, ul_ndi[8], ul_tx[8];
 	size_t rx_size;
@@ -405,6 +406,10 @@ int esp_sdr_dl_track_cfo(const uint32_t *w, int n, int start, int sf, float *coh
 /* The cell's number, which the phone must find: every encoder and the sync need the right one. */
 static int pci = -1;
 void esp_sdr_dl_set_pci(int n) { pci = n; }
+void esp_sdr_dl_set_tm(unsigned tm) { (void)tm; }
+void esp_sdr_pusch_set_cell(const struct esp_sdr_sib2_rach *cell) { (void)cell; }
+unsigned cell_phich_groups = 7;
+float esp_sdr_dl_level(void) { return 40; }
 int esp_sdr_dl_get_pci(void) { return pci; }
 int esp_sdr_dl_find_pci(const uint32_t *w, int n)
 {

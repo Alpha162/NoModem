@@ -92,7 +92,7 @@ lte_ue_err_t lte_ue_start(const struct lte_ue_config *config, lte_ue_t **handle)
 	if (radio_up(ue) != 0) return LTE_UE_ERR_RADIO_FAILED;
 	esp_sdr_seq_pregen();
 	(void)esp_sdr_tx_set_gain(0);
-	(void)esp_sdr_rx_set_gain(40);
+	(void)esp_sdr_rx_set_gain(ue->rx_gain = 40);
 	ue->state = LTE_UE_STATE_IDLE;
 	*handle = ue;
 	return LTE_UE_OK;
