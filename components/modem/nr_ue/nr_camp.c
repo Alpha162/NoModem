@@ -36,10 +36,25 @@ static bool place(const struct nr_ded *d, int id, struct nr_place *to)
 	for (int i = 0; i < d->pucchs; i++) {
 		const struct nr_pucch *p = &d->pucch[i];
 		if (p->id != id) continue;
-		*to = (struct nr_place){p->prb, p->hop ? p->prb2 : p->prb, p->shift, p->start, p->symbols};
-		return p->format == 1 && !p->occ;
+		*to = (struct nr_place){p->prb, p->hop ? p->prb2 : p->prb, p->shift, p->start, p->symbols, p->occ, .brief = p->format == 0};
+		return p->format < 2;
 	}
 	return false;
+}
+
+/* A report's place and its bits (38.212 6.3.1.1.2); left out if it is of a kind not known here. What it says is always the same: rank 1, the first precoder, a
+ * quality at which the cell sends QPSK, all this phone reads; an SSB at -80 dBm. */
+static void periodic(const struct nr_ded *d, const struct nr_report *r, struct nr_periodic *o)
+{
+	enum { quality = 4, power = 77 };
+	const int rank = d->csi_ports == 2 && r->ranks != 1, beam = d->csi_ssbs > 1 ? 32 - __builtin_clz(d->csi_ssbs - 1U) : 0;
+	const int before = r->what == 6 ? beam : rank + (r->what == 1 && d->csi_ports == 2 ? 2 : 0), width = r->what == 6 ? 7 : 4, value = r->what == 6 ? power : quality;
+	for (int i = 0; i < d->pucchs && (r->what == 6 || ((r->what == 1 || r->what == 4) && d->csi_ports < 3)); i++) {
+		const struct nr_pucch *p = &d->pucch[i];
+		if (p->id != r->resource || p->format != 2 || p->hop) continue;
+		*o = (struct nr_periodic){r->every, r->offset, before + width, 0, (uint8_t)p->prb, p->prbs, p->start, p->symbols};
+		for (int k = 0; k < width; k++) o->value |= (uint16_t)((value >> (width - 1 - k) & 1) << (before + k));
+	}
 }
 
 int nr_camp_own(const struct nr_ded *d, struct nr_own *o)
@@ -60,6 +75,7 @@ int nr_camp_own(const struct nr_ded *d, struct nr_own *o)
 	if (!good) return -1;
 	o->region = region, o->places = d->set0;
 	if (d->sr.every && place(d, d->sr.resource, &o->place[o->places])) o->every = d->sr.every, o->offset = d->sr.offset, o->tries = d->sr.tries;
+	for (int i = 0; i < d->reports; i++) periodic(d, &d->report[i], &o->report[i]);
 	return 0;
 }
 
@@ -68,7 +84,7 @@ void nr_camp_region(struct nr_camp *c, int first)
 	const int start = c->sib.carrier + c->sib.down.prb;
 	const int from = first < 0 ? c->sib.point_a - (c->coreset0 == 6 ? 12 : 16) : 6 * ((start + 5) / 6 + first);	/* 38.213 10.1 */
 	c->rx.tone0 += 12 * (from - c->rx.block0);
-	c->rx.sch = NULL, c->rx.block0 = from, c->rx.down_prb = start, c->rx.down_prbs = first < 0 ? 0 : c->sib.down.prbs;
+	c->rx.sch = NULL, c->rx.times = c->sib.pdsch, c->rx.ntimes = c->sib.npdsch, c->rx.block0 = from, c->rx.down_prb = start, c->rx.down_prbs = first < 0 ? 0 : c->sib.down.prbs;
 }
 
 bool nr_camp_prach_here(const struct nr_camp *c, int sfn, int slot)

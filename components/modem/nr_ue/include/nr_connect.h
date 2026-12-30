@@ -19,14 +19,16 @@ struct nr_connection {
 	struct {
 		int blocks, repeats, unread;	/* down: new; again; heard but not read */
 		int orders, again, late, odd, reports;	/* up: new; the last block again; not ready in time; not one this phone can send, those of them that want a channel report */
+		int told;			/* channel reports sent */
 		int accesses, asked, requests;	/* tries for a connection; for an order while connected: random accesses, scheduling requests */
 		int up_us, answer_us;		/* the longest from an order's or a block's slot to ready */
 		int error;			/* the last of nr_ue_dl() */
 	} n;
 	/* Inside. */
-	int advance, up_bytes, ordered, held, vain, begged;	/* without an order since: random accesses, scheduling requests */
+	int advance, timed /* when it was last put right */, up_bytes, ordered, held, vain, begged;	/* without an order since: random accesses, scheduling requests */
 	struct nr_own own;
 	uint8_t changes;
+	bool called;		/* the cell has ordered a random access */
 	uint16_t down_ndi, down_any, up_ndi, up_any;	/* bit p: process p, its new-data bit, and whether it had a block at all */
 	uint8_t up_harq;	/* the process of the block in up */
 	bool wide;		/* orders come by the look */

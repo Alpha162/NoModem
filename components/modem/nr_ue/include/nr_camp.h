@@ -33,6 +33,7 @@ struct nr_own {
 	int region;			/* its first group of 6 blocks, -1: CORESET 0 */
 	int places, every, offset, tries;	/* of the answers' set, 0: SIB1's; the scheduling request: slots, 0: none */
 	struct nr_place place[9];	/* the set, then the scheduling request's */
+	struct nr_periodic { int every, offset, bits; uint16_t value; uint8_t prb, prbs, symbol, symbols; } report[2];	/* channel reports; every 0: none; the value's first bit is the lowest */
 };
 /* 0, or -1: SIB1's settings go on, which the cell will not like. */
 int nr_camp_own(const struct nr_ded *d, struct nr_own *o);

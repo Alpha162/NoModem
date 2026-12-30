@@ -63,7 +63,10 @@ SchedulingRequestResourceConfig.periodicityAndOffset.*=SR_OFFSET SchedulingReque
 PUCCH-Config.schedulingRequestResourceToAddModList[]=SR PUCCH-Config.schedulingRequestResourceToReleaseList[]=SR_GONE PUCCH-Config.dl-DataToUL-ACK=K1
 PUCCH-Config.dl-DataToUL-ACK[]=K1_ONE BWP-UplinkDedicated.srs-Config=SRS SRS-Config.srs-ResourceSetToAddModList[]=SRS_SET
 SRS-ResourceSet.srs-ResourceIdList[]=SRS_ONE SRS-ResourceSet.usage=SRS_USAGE SRS-Resource.nrofSRS-Ports=SRS_PORTS
-CSI-MeasConfig.reportTriggerSize=CSI_REQUEST
+CSI-MeasConfig.reportTriggerSize=CSI_REQUEST TAG.timeAlignmentTimer=TIMING PHR-Config.phr-PeriodicTimer=HEADROOM ServingCellConfig.csi-MeasConfig=CSI CSI-RS-ResourceMapping.nrofPorts=CSI_PORTS CSI-SSB-ResourceSet.csi-SSB-ResourceList=CSI_SSBS
+CSI-ReportConfig.reportConfigId=R_ID CSI-ReportConfig.reportConfigType=R_TYPE CSI-ReportConfig.reportConfigType.periodic.reportSlotConfig=R_EVERY CSI-ReportPeriodicityAndOffset.*=R_OFFSET
+PUCCH-CSI-Resource.pucch-Resource=R_PLACE CSI-ReportConfig.reportQuantity=R_WHAT CodebookConfig.codebookType.type1.subType.typeI-SinglePanel.typeI-SinglePanel-ri-Restriction=R_RANKS
+PUCCH-format2.nrofPRBs=P_BLOCKS PUCCH-format2.nrofSymbols=P_SYMBOLS0 PUCCH-format2.startingSymbolIndex=P_START
 PDSCH-Config.mcs-Table=D_MCS PUSCH-Config.mcs-Table=U_MCS PUSCH-Config.dataScramblingIdentityPUSCH=U_ID PDSCH-Config.prb-BundlingType.staticBundling.bundleSize=D_BUNDLE BetaOffsets.betaOffsetACK-Index1=U_BETA0 BetaOffsets.betaOffsetACK-Index2=U_BETA1 BetaOffsets.betaOffsetACK-Index3=U_BETA2
 BetaOffsets.betaOffsetCSI-Part1-Index1=U_BETA3 BetaOffsets.betaOffsetCSI-Part1-Index2=U_BETA4 BetaOffsets.betaOffsetCSI-Part2-Index1=U_BETA5 BetaOffsets.betaOffsetCSI-Part2-Index2=U_BETA6
  PagingUE-Identity.ng-5G-S-TMSI=PAGED

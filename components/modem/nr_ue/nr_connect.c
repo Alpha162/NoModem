@@ -39,6 +39,22 @@ static void beg(struct nr_connection *c, int n)
 	c->n.requests++, c->begged++, c->ordered = n;
 }
 
+/* Channel report i in slot n. */
+static void report(struct nr_connection *c, int n, const struct nr_periodic *r)
+{
+	struct nr_air *l = c->air;
+	const struct nr_sib1 *s = &l->camp.sib;
+	const struct nr_ded *d = &c->ue->ded;
+	const struct nr_pusch p = {.report = true, .pci = l->camp.pci, .slot = n % 10, .prb = r->prb, .prbs = r->prbs, .symbol = r->symbol, .symbols = r->symbols, .tbs = r->bits,
+				   .base = s->up_carrier + s->up.prb, .rnti = c->crnti, .data = d->pusch.id + 1, .pilots = d->pusch.a.id[0] + 1};
+	const uint8_t value[2] = {(uint8_t)(r->value >> 8), (uint8_t)r->value};
+	const int mhz = nr_send_lo(l, &p);
+	size_t counts[3];
+	if (nr_radio_msg3(&p, value, 1000 * mhz, l->camp.up_khz, nr_air_up_hz(l, mhz), counts)) return;
+	if (nr_send(l, mhz, counts, nr_send_cycle(l, n, c->advance))) c->n.late++;
+	c->n.told++;
+}
+
 /* What the radio makes of the settings: its places and control region, or the look over a wide carrier. 0, or -1: more than it can do. */
 static int settle(const struct nr_ded *d, const struct nr_sib1 *s, struct nr_own *own, struct nr_look *look, bool *wide)
 {
@@ -107,7 +123,7 @@ int nr_connect(struct nr_connection *c, int tries)
 			continue;
 		}
 		c->crnti = (uint16_t)c->access.rar.tc_rnti, c->advance = c->access.rar.advance;
-		c->down_any = (uint16_t)(1U << c->access.dci.harq), c->down_ndi = (uint16_t)(c->access.dci.ndi << c->access.dci.harq), c->up_any = 0, c->wide = false, c->held = 0, c->vain = c->begged = 0, c->ordered = c->slot;
+		c->down_any = (uint16_t)(1U << c->access.dci.harq), c->down_ndi = (uint16_t)(c->access.dci.ndi << c->access.dci.harq), c->up_any = 0, c->wide = false, c->held = 0, c->vain = c->begged = 0, c->ordered = c->timed = c->slot, c->called = false;
 		c->changes = (uint8_t)(c->ue->ded_changes + 1U);	/* look at them */
 		(void)esp_sdr_tx_set_gain(c->msg3_gain);
 		return 0;
@@ -122,26 +138,23 @@ static void send_block(struct nr_connection *c, int n, const struct nr_dci *d)
 {
 	struct nr_air *l = c->air;
 	const struct nr_sib1 *s = &l->camp.sib;
-	struct nr_pusch p;
-	int at = n + d->k0k2;
-	if (c->wide) {
-		const struct nr_order *o = &c->look.order;
-		p = (struct nr_pusch){.pci = l->camp.pci, .slot = at % 10, .prb = d->prb, .prbs = d->prbs, .symbol = d->symbol, .symbols = d->symbols, .first_pilot = l->camp.first_pilot, .mcs = d->mcs,
-				      .base = s->up_carrier + s->up.prb, .type_b = c->look.time->type_b, .rnti = c->crnti};
-		p.single = (p.type_b ? c->look.ded->pusch.b.pos : c->look.ded->pusch.a.pos) == 1;
-		if (o->data && !o->csi && o->ports == 2) p.tbs = d->mcs == 29 || d->mcs == 30 ? 8 * c->up_bytes : nr_pusch_size(&p);	/* port 0, no data between the pilots */
-	} else {
-		const struct nr_rar like = {.hop = d->hop, .prb = d->prb, .prbs = d->prbs, .row = d->row, .mcs = d->mcs, .tc_rnti = c->crnti};	/* the same grant */
-		at = n + (d->row < s->npusch ? s->pusch[d->row].k : 0);
-		p = nr_msg3(&like, s, l->camp.pci, l->camp.first_pilot, at % 10);
-	}
+	const struct nr_ded *e = &c->ue->ded;
+	const struct nr_order *o = c->wide ? &c->look.order : NULL;	/* else DCI 0_0: the first pilots' identity, two additional pilots */
+	const struct nr_time *t = e->pusch.times ? e->pusch.time : s->pusch;
+	if (d->row >= (e->pusch.times ? e->pusch.times : s->npusch)) return (void)c->n.odd++;
+	t += d->row;
+	const struct nr_dmrs *m = t->type_b ? &e->pusch.b : &e->pusch.a;
+	const int at = n + t->k;
+	struct nr_pusch p = {.pci = l->camp.pci, .slot = at % 10, .prb = d->prb, .prbs = d->prbs, .symbol = t->symbol, .symbols = t->symbols, .first_pilot = l->camp.first_pilot, .mcs = d->mcs, .rv = d->rv,
+			     .base = s->up_carrier + s->up.prb, .type_b = t->type_b, .rnti = c->crnti, .seed = o ? o->seed : 0, .fewer = o ? 2 - m->pos : 0, .data = e->pusch.id + 1};
+	p.pilots = m->id[p.seed] + 1;
+	if (o ? o->data && !o->csi && o->ports == 2 /* port 0, no data between the pilots */ : !d->hop && !s->transform_precoding) p.tbs = d->mcs == 29 || d->mcs == 30 ? 8 * c->up_bytes : nr_pusch_size(&p);
 	const int bytes = p.tbs / 8, mhz = nr_send_lo(l, &p);
 	const uint16_t bit = (uint16_t)(1U << d->harq);
 	size_t counts[3];
-	p.rv = d->rv;
 	c->ordered = n, c->vain = c->begged = 0;
 	const bool again = (c->up_any & bit) && d->ndi == !!(c->up_ndi & bit);
-	if (!bytes || bytes > (int)sizeof(c->up) - 2 || (!again && d->mcs > 28) || (again && (d->harq != c->up_harq || bytes != c->up_bytes))) {	/* only the last block is kept */
+	if (!nr_pusch_fits(&p) || bytes > (int)sizeof(c->up) - 2 || (!again && d->mcs > 28) || (again && (d->harq != c->up_harq || bytes != c->up_bytes))) {	/* only the last block is kept */
 		c->n.odd++, c->n.reports += c->wide && c->look.order.csi;
 		return;
 	}
@@ -174,13 +187,20 @@ int nr_connection_step(struct nr_connection *c)
 	if (n - l->fixed > lost_slots) return -ETIMEDOUT;
 	if (follow(l, n, fix_slots)) return 0;
 	const bool waiting = c->ue->state != NR_UE_REFUSED && nr_ue_waiting(c->ue);	/* refused: only what the cell orders */
-	const bool begs = c->own.every && c->begged < c->own.tries;	/* used up: a random access (38.321 5.4.4) */
+	const bool timed = !c->ue->ded.timing_ms || n - c->timed < c->ue->ded.timing_ms;	/* else only a random access may go out (38.321 5.2) */
+	const bool begs = c->own.every && c->begged < c->own.tries && timed && !c->called;	/* used up: a random access (38.321 5.4.4) */
 	for (int k = 2; waiting && begs && k < 4; k++)
 		if (asks_in(c, n + k) && n + k - c->ordered >= beg_slots) {
 			beg(c, n + k);
 			return 0;
 		}
-	if (waiting && !begs && n - c->ordered > ask_slots) {
+	for (int k = 2; k < 4; k++)
+		for (const struct nr_periodic *t = c->own.report; t < c->own.report + 2; t++)
+			if (timed && t->every && (l->sfn0 * 10 + n + k) % t->every == t->offset) {
+				report(c, n + k, t);
+				return 0;
+			}
+	if (c->called || (waiting && !begs && n - c->ordered > ask_slots)) {
 		nr_camp_region(&l->camp, -1);
 		/* The cell answered the last one but had no order for our number: it has let it go. */
 		if (c->vain++ == most_calls || (c->vain > 1 && c->access.step == NR_AT_MSG3)) return -ETIMEDOUT;
@@ -188,16 +208,18 @@ int nr_connection_step(struct nr_connection *c)
 		c->access = (struct nr_access){.gain = c->gain, .msg3_gain = c->msg3_gain, .fill = here_i_am, .context = c, .connected = true};
 		nr_access(l, &c->access);
 		(void)esp_sdr_tx_set_gain(c->msg3_gain);
-		if (c->access.step == NR_AT_MSG3) c->advance = c->access.rar.advance;
+		if (c->access.step == NR_AT_MSG3) c->advance = c->access.rar.advance, c->timed = n, c->called = false;
 		c->ordered = nr_air_next(l, 0);
 		return 0;
 	}
+	if (c->own.region >= 0) nr_look_plain(&c->look, &c->ue->ded, &l->camp.rx);
 	if (c->wide) r.look = nr_look, r.user = &c->look, l->camp.rx.sch = &c->look.sch;
 	nr_answer_for(l);
 	nr_radio_answer.set = c->own.place, nr_radio_answer.sets = c->own.places;
 	for (int k = 1; waiting && k <= 8; k++) nr_radio_answer.request |= (unsigned)asks_in(c, n + k) << k;
 	const int rounds = nr_air_slot(l, n, c->crnti, NR_TC, nr_radio_soft, &nr_radio_answer, &r, block);
 	if (rounds < 0 || !r.found) return 0;
+	if (r.d.call) return c->called = true, 0;
 	if (r.d.uplink) {
 		send_block(c, n, &r.d);
 		return 0;
@@ -221,7 +243,7 @@ int nr_connection_step(struct nr_connection *c)
 	c->down_any |= bit, c->down_ndi = (uint16_t)((c->down_ndi & ~bit) | (r.d.ndi ? bit : 0));
 	c->n.blocks++;
 	struct nr_mac_in in;
-	if (nr_mac_read(true, block, (size_t)r.d.tbs / 8, &in) == 0 && in.ta >= 0) c->advance += (in.ta & 63) - 31;	/* 38.213 4.2 */
+	if (nr_mac_read(true, block, (size_t)r.d.tbs / 8, &in) == 0 && in.ta >= 0) c->advance += (in.ta & 63) - 31, c->timed = n;	/* 38.213 4.2 */
 	const int rc = nr_ue_dl(c->ue, block, (size_t)r.d.tbs / 8, (uint32_t)n);
 	if (rc) c->n.error = rc;
 	return 0;

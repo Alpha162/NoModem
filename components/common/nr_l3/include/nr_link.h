@@ -42,6 +42,8 @@ struct nr_rb {
 struct nr_link {
 	bool net;			/* the cell's end */
 	bool secure, cipher_tx, cipher_rx;	/* integrity is on; ciphered each way */
+	uint16_t headroom_ms;		/* the phone: how often the cell wants its power headroom, as struct nr_ded says */
+	uint32_t headroom_at;		/* when it is due */
 	bool failed;			/* the other end does not answer polls any more */
 	uint8_t nea;
 	uint8_t k_rrc_int[16], k_rrc_enc[16], k_up_int[16], k_up_enc[16];

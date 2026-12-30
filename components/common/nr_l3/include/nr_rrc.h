@@ -70,14 +70,24 @@ struct nr_space {
 	uint8_t candidates[5];		/* for 1, 2, 4, 8, 16 CCEs */
 };
 struct nr_pucch {
-	uint8_t id, format;		/* 0 to 4; the rest only for 0 and 1 */
+	uint8_t id, format;		/* 0 to 4; the rest only for 0 to 2 */
+	uint8_t prbs;			/* of format 2 */
 	bool hop;
 	uint16_t prb, prb2;		/* prb2: after the hop */
 	uint8_t shift, symbols, start, occ;
 };
+/* A periodic channel report. */
+struct nr_report {
+	uint8_t id, resource;		/* a pucch[] identity */
+	uint8_t what;			/* reportQuantity: 1: rank, precoder, quality; 4: rank, quality; 6: the SSB's power */
+	uint8_t ranks;			/* how many the network lets us name; 0: it does not say */
+	uint16_t every, offset;		/* slots; every 0: not periodic */
+};
 struct nr_ded {
 	bool there;			/* a spCellConfigDedicated came */
 	bool codebook_dynamic;		/* HARQ-ACK codebook; else semi-static */
+	uint16_t timing_ms;		/* so long a timing advance holds; 0: for ever */
+	uint16_t headroom_ms;		/* between two power headroom reports; 0: none wanted, 0xffff: one is enough */
 	uint8_t csi_request;		/* bits of DCI 0_1's CSI request */
 	uint8_t bwps_down, bwps_up;	/* other bandwidth parts named; theirs is mixed into the rest then */
 	uint8_t coresets, spaces, pucchs;
@@ -113,6 +123,8 @@ struct nr_ded {
 		uint8_t srs, srs_ports;	/* SRS resources in the set for (non-)codebook use; ports of the largest */
 	} pusch;
 	struct nr_pucch pucch[NR_PUCCHS];
+	struct nr_report report[2];
+	uint8_t reports, csi_ports, csi_ssbs;	/* ports of the largest measured signal; SSBs to choose from */
 	uint8_t set0, set[8];		/* resource set 0: how many (0: SIB1's common set), their identities */
 	uint8_t k1s, k1[8];		/* slots from data to ACK for DCI 1_1; for 1_0 always 1 to 8 */
 	struct {

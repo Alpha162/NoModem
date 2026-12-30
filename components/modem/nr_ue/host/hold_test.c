@@ -265,6 +265,24 @@ static void full_plan(int s)
 	if (app.texts && !there_at) there_at = sdr_uptime_ms();
 }
 
+/* Another make of cell: the RRCSetup of srsRAN 4G's 5G base station (its own code, as it sends it by itself: 10 MHz, FDD, 15 kHz). */
+static void foreign(void)
+{
+	static const char message[] =
+		"204004085ae0048020c3c000e80411507082882491032a0005fe00000000020dc22080012444940081208000081a60405142800392042062ac90838002081840a1839388122858c1a38791"
+		"400cc00428020466002940104330018a0083198008501420cc005280a146600314050c330010a048719800a502440046482089008c904914011920a22c023241646004648308d008c90691"
+		"c011920e23c6401410480cc006281244640141281250c0a201048800520bffa529318c6ea028023800c00041000710801204038080842000710800e58070201104000e21001cb00e060210"
+		"8001c420039801c10044100038840073000200000020860204060804010002014008802d000008e04044e31f81a000";
+	uint8_t b[sizeof(message) / 2];
+	struct nr_rrc r;
+	struct nr_ded d;
+	struct nr_own o;
+	for (unsigned i = 0, x; i < sizeof(b); i++) sscanf(message + 2 * i, "%2x", &x), b[i] = (uint8_t)x;
+	nr_ded_init(&d);
+	const bool read = !nr_rrc_read(NR_DL_CCCH, b, sizeof(b), &r) && !nr_rrc_ded(b, &r, &d) && !nr_camp_own(&d, &o);
+	check(read && can(&c, &d) && o.places == 8 && o.place[7].occ == 2 && o.every == 40 && o.report[0].every == 80 && o.report[0].offset == 1 && o.report[0].bits == 4, "another make of cell: its settings are read, the phone can do them all");
+}
+
 int main(int n, char **v)
 {
 	struct lte_ue_config config = {.tx_gain = 15, .allow_tx = true};
@@ -273,6 +291,7 @@ int main(int n, char **v)
 	if (nr_gnb_init(&gnb, NR_GNB_PCI, 52, "00101") || nr_net_init(&net, 1, 1) || lte_ue_start(&config, &u) != LTE_UE_OK) return printf("set-up\n"), 1;
 	restart(), new_sim('1');
 	check(run(600, NULL, true) == LTE_UE_OK && app.ups == 1 && app.answers >= app.pings - 1 && app.pings > 590 && app.worst < 200 && !subs[0].registered, "10 minutes, a ping a second: all answered, one address; signed off at the end");
+	foreign();
 	const int once = accesses;
 	cell.loss = 5;
 	(void)run(600, NULL, true);

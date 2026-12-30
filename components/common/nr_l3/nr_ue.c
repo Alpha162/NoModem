@@ -335,6 +335,7 @@ static int settings(struct nr_ue *u, const uint8_t *msg, const struct nr_rrc *r)
 	if (r->group_size) u->ded_changes++;
 	const int rc = nr_rrc_ded(msg, r, &u->ded);
 	if (rc) return rc;
+	u->link.headroom_ms = u->ded.headroom_ms;
 	/* One data bearer, not two. */
 	const struct nr_rb *const data = &u->link.rb[NR_DRB];
 	u->unable = r->drbs > 1 || (r->drbs && data->cfg.lcid && data->cfg.id != r->drb.id) || (u->can && u->ded.there && !u->can(u->context, &u->ded));

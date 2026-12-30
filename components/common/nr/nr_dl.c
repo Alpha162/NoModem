@@ -112,6 +112,7 @@ static void read_dci(const struct nr_dl_slot *s, enum nr_kind kind, struct nr_dc
 	}
 	const bool short_only = kind == NR_PG && (take(&p, 10) >> 8) == 2;	/* no paging message, only a sign (7.3.1.2.1) */
 	const int riv = (int)take(&p, blocks_bits(n)), row = d->row = (int)take(&p, 4);
+	d->call = kind == NR_TC && riv == (1 << blocks_bits(n)) - 1;
 	const bool interleaved = take(&p, 1);
 	d->mcs = (int)take(&p, 5);
 	d->prbs = riv / n + 1, d->prb = riv % n;

@@ -253,14 +253,16 @@ static void sliv(struct nr_time *t, unsigned v)
 /* The dedicated settings */
 struct dedicated {
 	struct nr_ded *d;
-	bool in, zp;			/* inside spCellConfigDedicated, inside the list of ZP sets */
+	bool in, zp, csi;		/* inside spCellConfigDedicated, the list of ZP sets, csi-MeasConfig */
 	struct nr_dmrs *m;		/* the entry the fields that follow belong to */
 	struct nr_time *time;
 	uint8_t *times;
 	struct nr_coreset *c;
 	struct nr_space *s;
 	struct nr_pucch *p;
+	struct nr_report *report;
 	uint8_t level, pucch_set, srs, requests;
+	bool periodic;
 	struct nr_dmrs other_m;		/* the common parts of further bandwidth parts have such fields too */
 	struct nr_time other_time[NR_TIMES];
 	uint8_t other_times;
@@ -320,6 +322,8 @@ static void ded_hit(struct walk *w, unsigned tag, unsigned v)
 	struct nr_ded *d = x->d;
 	if (tag == NR_T_CODEBOOK) d->codebook_dynamic = v;
 	if (tag == NR_T_SR_MAX) d->sr.tries = (uint8_t)(4U << (v < 5 ? v : 4));
+	if (tag == NR_T_TIMING) d->timing_ms = (const uint16_t[]){500, 750, 1280, 1920, 2560, 5120, 10240, 0}[v & 7];
+	if (tag == NR_T_HEADROOM) d->headroom_ms = (const uint16_t[]){10, 20, 50, 100, 200, 500, 1000, 0xffff}[v & 7];
 	if (tag == NR_T_DEDICATED) d->there = x->in = true;
 	if (!x->in) return;		/* a handover's common part has some of the same types */
 	switch (tag) {
@@ -414,6 +418,17 @@ static void ded_hit(struct walk *w, unsigned tag, unsigned v)
 	case NR_T_SRS_ONE: x->srs++; break;
 	case NR_T_SRS_USAGE: if (v == 1 || v == 2) d->pusch.srs = x->srs; break;
 	case NR_T_SRS_PORTS: if (1U << v > d->pusch.srs_ports) d->pusch.srs_ports = (uint8_t)(1U << v); break;
+	case NR_T_CSI: x->csi = v; if (!v) d->reports = d->csi_request = 0; break;
+	case NR_T_CSI_PORTS: if (x->csi && v < 4 && 1U << v > d->csi_ports) d->csi_ports = (uint8_t)(1U << v); break;
+	case NR_T_CSI_SSBS: d->csi_ssbs = (uint8_t)v; break;
+	case NR_T_R_ID: ENTRY(x->report, report, reports, v); break;
+	case NR_T_R_TYPE: x->periodic = !v; break;
+	case NR_T_R_EVERY: x->report->every = (const uint16_t[]){4, 5, 8, 10, 16, 20, 40, 80, 160, 320}[v < 10 ? v : 9]; break;
+	case NR_T_R_OFFSET: if (x->periodic) x->report->offset = (uint16_t)v; break;
+	case NR_T_R_PLACE: if (x->periodic) x->report->resource = (uint8_t)v; break;
+	case NR_T_R_WHAT: x->report->what = (uint8_t)v; break;
+	case NR_T_R_RANKS: x->report->ranks = (uint8_t)__builtin_popcount(v); break;
+	case NR_T_P_BLOCKS: x->p->prbs = (uint8_t)(v + 1); break;
 	case NR_T_CSI_REQUEST: d->csi_request = (uint8_t)v; break;
 	default: break;
 	}
@@ -423,7 +438,8 @@ int nr_rrc_ded(const uint8_t *msg, const struct nr_rrc *r, struct nr_ded *d)
 {
 	struct dedicated x = {.d = d};
 	struct walk w = {.in = {.bytes = msg, .bits = r->group_bit + 8U * r->group_size, .pos = r->group_bit}, .ded = &x, .hit = ded_hit};
-	to_others(&x);
+	struct nr_report other;
+	to_others(&x), x.report = &other;
 	if (r->group_size) (void)describe(&w, nr_asn + NR_ASN_CELL_GROUP - described, 0);
 	return w.in.truncated ? -EBADMSG : 0;
 }
