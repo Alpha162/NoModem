@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* The first access to a cell whose SIB1 is read. Only in a build that may transmit (CONFIG_NR_PHONE_ALLOW_TX). */
+/* The first access to a cell whose SIB1 is read. Only in a build that may transmit (CONFIG_LTE_NETIF_ALLOW_TX). */
 #ifndef NR_ACCESS_H_
 #define NR_ACCESS_H_
 #include "nr_air.h"

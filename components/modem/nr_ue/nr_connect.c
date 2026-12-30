@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* nr_connect.h. 38.213 9.2.1, 10.1, 38.214 6.1, 38.321 5.4. */
 #include "sdkconfig.h"
-#if CONFIG_NR_PHONE_ALLOW_TX
+#if CONFIG_LTE_NETIF_ALLOW_TX
 #include <errno.h>
 #include <math.h>
 #include <string.h>
@@ -11,7 +11,7 @@
 #include "nr_connect.h"
 #include "sdr_os.h"
 
-enum { fix_slots = 50, tune_slots = 200, ask_slots = 100, beg_slots = 20, lost_slots = 3000, tick_slots = 10, most_calls = 10 };
+enum { fix_slots = 50, idle_slots = 500, ask_slots = 100, beg_slots = 20, lost_slots = 3000, tick_slots = 10, most_calls = 10 };
 
 static int first_message(void *context, uint8_t *mac, size_t size)
 {
@@ -55,15 +55,46 @@ static bool can(void *context, const struct nr_ded *d)	/* only a proposal yet: n
 	return !settle(d, &c->air->camp.sib, &own, &look, &wide);
 }
 
+/* SIB1's order keeps the time while nothing comes for us, and the frequency also while much does: 20 to 40 Hz a second, 500 are too many. True: slot n
+ * went by for it. */
+static bool follow(struct nr_air *l, int n, int slots)
+{
+	static uint8_t block[NR_BLOCK];
+	struct nr_run r = {0};
+	if ((n - l->fixed <= slots && n - l->tuned <= 4 * slots) || (l->sfn0 * 10 + n) % 20 != l->camp.sib1_slot) return false;
+	nr_camp_region(&l->camp, -1);
+	(void)nr_air_slot(l, n, 0xffff, NR_SI, NULL, NULL, &r, block);
+	return true;
+}
+
+int nr_connection_idle(struct nr_connection *c)
+{
+	enum { ahead = 4 };	/* slots: a sleep takes 1 to 2 */
+	struct nr_air *l = c->air;
+	static uint8_t block[NR_BLOCK];
+	struct nr_run r = {0};
+	nr_camp_region(&l->camp, -1);
+	for (int n = nr_air_next(l, 110), end = n + ahead; n < end; n++) {
+		if (n - l->fixed > lost_slots) return -ETIMEDOUT;
+		if (nr_camp_page_here(&l->camp, nr_ue_id(c->ue), (l->sfn0 + n / 10) % 1024)) {	/* any slot of the frame: which one is this beam's the phone need not know */
+			memset(nr_radio_soft, 0, NR_SOFT);
+			return nr_air_slot(l, n, 0xfffe, NR_PG, nr_radio_soft, NULL, &r, block) > 0 && nr_ue_paged(c->ue, block, (size_t)r.d.tbs / 8);
+		}
+		if (follow(l, n, idle_slots)) return 0;
+	}
+	sdr_sleep_ms(1);
+	return 0;
+}
+
 int nr_connect(struct nr_connection *c, int tries)
 {
 	int rc = -ETIMEDOUT;
 	c->ue->can = can, c->ue->context = c;
 	c->own = (struct nr_own){.region = -1};
 	nr_camp_region(&c->air->camp, -1);
-	while (tries--) {
+	for (int gain = c->gain; tries--; gain += gain < c->msg3_gain) {	/* louder with every try */
 		c->n.accesses++;
-		c->access = (struct nr_access){.gain = c->gain, .msg3_gain = c->msg3_gain, .fill = first_message, .context = c->ue};
+		c->access = (struct nr_access){.gain = gain, .msg3_gain = c->msg3_gain, .fill = first_message, .context = c->ue};
 		nr_access(c->air, &c->access);
 		c->slot = nr_air_next(c->air, 0);
 		if (c->access.step != NR_AT_ANSWER) {
@@ -141,13 +172,7 @@ int nr_connection_step(struct nr_connection *c)
 	nr_camp_region(&l->camp, c->own.region);
 	if (c->ue->released || c->ue->state == NR_UE_IDLE) return -ECONNRESET;
 	if (n - l->fixed > lost_slots) return -ETIMEDOUT;
-	/* SIB1's order keeps the time while nothing comes for us, and the frequency also while much does: 20 to 40 Hz a second, 500 are too many. */
-	if ((n - l->fixed > fix_slots || n - l->tuned > tune_slots) && (l->sfn0 * 10 + n) % 20 == l->camp.sib1_slot) {
-		struct nr_run t = {0};
-		nr_camp_region(&l->camp, -1);
-		(void)nr_air_slot(l, n, 0xffff, NR_SI, NULL, NULL, &t, block);
-		return 0;
-	}
+	if (follow(l, n, fix_slots)) return 0;
 	const bool waiting = c->ue->state != NR_UE_REFUSED && nr_ue_waiting(c->ue);	/* refused: only what the cell orders */
 	const bool begs = c->own.every && c->begged < c->own.tries;	/* used up: a random access (38.321 5.4.4) */
 	for (int k = 2; waiting && begs && k < 4; k++)

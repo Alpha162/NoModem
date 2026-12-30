@@ -40,6 +40,8 @@ int nr_camp_own(const struct nr_ded *d, struct nr_own *o);
 void nr_camp_region(struct nr_camp *c, int first);
 /* Is slot of frame sfn one for the preamble (format 0, 38.211 table 6.3.3.2-2)? */
 bool nr_camp_prach_here(const struct nr_camp *c, int sfn, int slot);
+/* Is sfn a paging frame of the phone (38.304 7.1)? */
+bool nr_camp_page_here(const struct nr_camp *c, unsigned ue_id, int sfn);
 /* The RNTI of the response to a preamble sent in slot. */
 uint16_t nr_camp_ra_rnti(int slot);
 /* What to add to prach_gen()'s preamble with the LO at up_lo_mhz. */

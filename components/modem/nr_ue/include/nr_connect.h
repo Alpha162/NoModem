@@ -11,7 +11,7 @@
 struct nr_connection {
 	struct nr_air *air;
 	struct nr_ue *ue;	/* nr_ue_init() and nr_ue_cell() are the caller's; its context becomes this connection */
-	int gain, msg3_gain;	/* the preamble's step; that of all else */
+	int gain, msg3_gain;	/* the first preamble's step; that of all else */
 	/* To read. */
 	uint16_t crnti;
 	int slot;		/* the last one looked at: the milliseconds nr_ue's calls get */
@@ -38,4 +38,7 @@ int nr_connect(struct nr_connection *c, int tries);
 /* The next slot and whatever it asks for. 0; -ECONNRESET: the cell let go (after a refusal it may tell more: go on for a while); -ETIMEDOUT: nothing heard for seconds, no order after an
  * access the cell answered, or 10 it did not: nr_ue_lost(), then nr_connect() again. */
 int nr_connection_step(struct nr_connection *c);
+/* The same for a phone the cell has let go: it sleeps, keeps the cell's time, and listens in its paging frames. 1: called, nr_connect(); -ETIMEDOUT: the
+ * cell is gone. At most some 10 ms. */
+int nr_connection_idle(struct nr_connection *c);
 #endif

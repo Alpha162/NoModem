@@ -35,7 +35,8 @@ static struct phone {
 	unsigned pings, packets, texts;
 	size_t size;
 	uint8_t ip[1600];		/* the last packet that came */
-	char from[24], text[164];
+	char from[24], text[NR_TEXT_LONG];
+	struct nr_inbox box;
 } phones[most];
 static struct phone *const one = phones;
 static unsigned contexts, loss, turn, block_ms;	/* block_ms: from planning a block to its end, and nothing else meanwhile */
@@ -55,10 +56,11 @@ static void ip_in(void *context, const uint8_t *ip, size_t size)
 	memcpy(p->ip, ip, p->size = size);
 	*(ip[9] == 1 && ip[20] == 0 ? &p->pings : &p->packets) += 1;
 }
-static void text_in(void *context, const char *from, const char *text)
+static bool text_in(void *context, const char *from, const char *text)
 {
 	struct phone *p = context;
 	strcpy(p->from, from), strcpy(p->text, text), p->texts++;
+	return true;
 }
 static void console_in(void *context, unsigned who, const char *to, const char *text) { strcpy(console.number, to), strcpy(console.text, text), console.kind++; }
 
@@ -77,7 +79,8 @@ static void begin(unsigned n, unsigned percent)		/* connections, lost blocks */
 		struct nr_ue *u = &phones[i].ue;
 		nr_ue_init(u, &sim[i], &sequence[i]);
 		nr_ue_cell(u, 1, 1, 2);
-		u->ip_in = ip_in, u->text_in = text_in, u->context = &phones[i];
+		u->ip_in = ip_in, u->inbox = &phones[i].box, u->context = &phones[i];
+		phones[i].box.in = text_in, phones[i].box.arg = &phones[i];
 	}
 	for (unsigned i = 0; i < n; i++) {
 		nr_core_init(&cells[i], &net, subs, most);
@@ -311,7 +314,7 @@ static void alone(const char *run, bool cipher)
 	check(pinged && named && one->packets == 2 && one->ip[9] == 1 && one->ip[20] == 3, "ping, the cell's own name; a packet to anywhere else is refused, not forwarded");
 	for (unsigned i = 0; i < 160; i++) longest[i] = "The quick brown fox jumps over 13 lazy dogs @ $5_"[i % 49];
 	longest[160] = '\0';
-	const int a = nr_ue_send_text(u, "+15550100", "Hello from the phone"), b = nr_core_text(cells, "+99910001", "1234", longest);
+	const int a = nr_ue_send_text(u, "+15550100", "Hello from the phone", 0), b = nr_core_text(cells, "+99910001", "1234", longest);
 	wait(1500);
 	check(!a && console.kind == 1 && !strcmp(console.text, "Hello from the phone") && u->text_state == NR_TEXT_REPORT, "a text from the phone to the cell's console: there, and reported so");
 	check(!b && one->texts == 1 && !strcmp(one->from, "1234") && !strcmp(one->text, longest) && !boxes[0].size, "a text of 160 letters to the phone: the same");
@@ -700,7 +703,7 @@ static void refusals(void)
 	while (nr_core_live(cells) && now - t < 3000) step();
 	check(down == 1 && now - t < 400 && cells->state == NR_CORE_OVER && subs[0].registered, "a phone that has vanished: one release after 30 s, no repeats; it stays registered");
 	begin(1, 0);
-	u->no_texts = true;
+	u->inbox = NULL;
 	const bool quiet = sign_in(1) && !subs[0].texts;
 	(void)nr_core_text(cells, "99910001", "1234", "not for you"), subs[0].texts = true, wait(800);
 	check(quiet && !one->texts && boxes[0].size, "a phone that wants no texts does not ask for them; one sent all the same is not acknowledged");
@@ -795,7 +798,7 @@ static void together(void)
 		for (unsigned i = 0; i < 3; i++) send_ping(&phones[i], net.ip), udp(&phones[i], (i + 1) % 3);
 		wait(600);
 	}
-	for (unsigned i = 0; i < 3; i++) sprintf(line, "9991000%u", (i + 1) % 3 + 1), (void)nr_ue_send_text(&phones[i].ue, line, "Hello neighbour");
+	for (unsigned i = 0; i < 3; i++) sprintf(line, "9991000%u", (i + 1) % 3 + 1), (void)nr_ue_send_text(&phones[i].ue, line, "Hello neighbour", 0);
 	wait(1500);
 	bool all = true, texts = true;
 	for (unsigned i = 0; i < 3; i++) {
@@ -804,14 +807,20 @@ static void together(void)
 	}
 	check(closed && all && !bad, "ten pings each, ten packets each to the next phone (only if switched on): every one there");
 	check(texts, "a text from each to the next at the same time: there, with the right number, and reported so");
-	(void)nr_ue_send_text(&one->ue, "15550199", "to the world"), wait(500);
+	(void)nr_ue_send_text(&one->ue, "15550199", "to the world", 0), wait(500);
 	check(one->ue.text_state == NR_TEXT_FAILED, "a text to a number that is neither a card nor the console: refused");
+	char long_one[201];
+	int rc = 0;
+	for (unsigned i = 0; i < 200; i++) long_one[i] = (char)('a' + i % 26);
+	long_one[200] = '\0';
+	for (unsigned part = 0; part < 3 && rc == 0; part++) rc = nr_ue_send_text(&one->ue, "99910003", long_one, part), wait(500);
+	check(rc == -ENOENT && phones[2].texts == 2 && !strcmp(phones[2].text, long_one), "a text of 200 letters to a neighbour: in two parts, there as one");
 	nr_core_release(subs[2].at), wait(300);
-	(void)nr_ue_send_text(&one->ue, "99910003", "Dinner at 7? @home"), wait(20);
+	(void)nr_ue_send_text(&one->ue, "99910003", "Dinner at 7? @home", 0), wait(20);
 	udp(&phones[1], 2);
 	const unsigned ms = until_online(3, 5000);
 	wait(800), udp(&phones[1], 2), wait(300);
-	check(ms > 20 && ms < 2000 && z->texts == 2 && !strcmp(z->text, "Dinner at 7? @home") && z->packets == 11, "one sleeps, a text and a packet come: paged; it gets the text, and the next packet");
+	check(ms > 20 && ms < 2000 && z->texts == 3 && !strcmp(z->text, "Dinner at 7? @home") && z->packets == 11, "one sleeps, a text and a packet come: paged; it gets the text, and the next packet");
 	nr_core_release(subs[2].at), z->deaf = true, wait(300);
 	(void)nr_core_text(cells, "99910003", "1234", "Nobody there"), wait(60000);
 	check(subs[2].pages == NR_CORE_PAGES && boxes[2].size, "no answer: paged 10 times, then no more; the text waits");
@@ -838,7 +847,7 @@ static void together(void)
 			slowest = took > slowest ? took : slowest;
 			for (unsigned i = 0; i < n; i++) send_ping(&phones[i], net.ip);
 			wait(5000);
-			for (unsigned i = 0; i < n; i++) sprintf(line, "9991000%u", (i + 1) % n + 1), (void)nr_ue_send_text(&phones[i].ue, line, "x");
+			for (unsigned i = 0; i < n; i++) sprintf(line, "9991000%u", (i + 1) % n + 1), (void)nr_ue_send_text(&phones[i].ue, line, "x", 0);
 			wait(5000);
 			for (unsigned i = 0; i < n; i++) fail += phones[i].ue.state != NR_UE_ONLINE || (phones[i].pings != 1 && !(seed & 1)) || phones[i].texts != 1;
 		}

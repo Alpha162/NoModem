@@ -23,6 +23,7 @@ struct nr_sib1 {
 	int prach_index, prach_start, prach_zone, prach_root, preambles;
 	int ra_window_slots, contention_sf;
 	int pucch_set, pucch_hopping, pucch_hopping_id;
+	int page_cycle, page_offset, page_frames;	/* paging: frames; of them so many are for paging */
 	bool transform_precoding;		/* Msg3 as DFT-s-OFDM */
 };
 /* 0, or -1: not a SIB1, or a part that is not read is in the way. In nr_l3 (nr_rrc.c). */

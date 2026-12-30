@@ -471,6 +471,9 @@ static void sib1_hit(struct walk *w, unsigned tag, unsigned v)
 	case NR_T_SIB_CB: if (4 * ((int)v + 1) < s->preambles) s->preambles = 4 * ((int)v + 1); break;
 	case NR_T_SIB_CONTENTION: s->contention_sf = 8 * ((int)v + 1); break;
 	case NR_T_SIB_ROOT: s->prach_root = (int)v; break;
+	case NR_T_SIB_PAGE_CYCLE: s->page_cycle = 32 << v; break;
+	case NR_T_SIB_PAGE_FRAMES: s->page_frames = s->page_cycle >> v; break;
+	case NR_T_SIB_PAGE_OFFSET: s->page_offset = (int)v; break;
 	case NR_T_SIB_DFT: s->transform_precoding = true; break;
 	case NR_T_SIB_PUCCH: s->pucch_set = (int)v; break;
 	case NR_T_SIB_HOPPING: s->pucch_hopping = (int)v, s->pucch_hopping_id = -1; break;

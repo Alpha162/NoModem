@@ -352,7 +352,7 @@ int nr_post_up(const struct nr_post *o, unsigned who, bool *texting, const uint8
 	if (t.kind == NR_TEXT_CP_ACK) return 0;
 	if (cp[1] == cp_data) out[0][0] = (uint8_t)nr_text_answer(true, NR_TEXT_CP_ACK, t.ti, 0, 0, out[0] + 1), answers = 1;
 	if (t.kind == NR_TEXT_REPORT && *texting) o->boxes[who].size = 0, *texting = false;
-	if (t.kind == NR_TEXT_ROOM) return out[1][0] = (uint8_t)nr_text_answer(true, NR_TEXT_REPORT, t.ti, t.ref, 0, out[1] + 1), 2;
+	if (t.kind == NR_TEXT_ROOM) return *texting = false /* the one that waits goes again */, out[1][0] = (uint8_t)nr_text_answer(true, NR_TEXT_REPORT, t.ti, t.ref, 0, out[1] + 1), 2;
 	if (t.kind != NR_TEXT_MESSAGE) return answers;
 	const uint8_t cause = post(o, who, &t, to);
 	if (!cause && o->boxes) o->boxes[who].took = t.id;

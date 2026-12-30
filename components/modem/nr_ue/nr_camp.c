@@ -81,6 +81,12 @@ bool nr_camp_prach_here(const struct nr_camp *c, int sfn, int slot)
 	return i < 19 ? slot == once[i % 4] : often[i - 19] >> slot & 1;
 }
 
+bool nr_camp_page_here(const struct nr_camp *c, unsigned ue_id, int sfn)
+{
+	const int t = c->sib.page_cycle, n = c->sib.page_frames;
+	return n && (sfn + c->sib.page_offset) % t == t / n * (int)(ue_id % (unsigned)n);
+}
+
 uint16_t nr_camp_ra_rnti(int slot) { return (uint16_t)(1 + 14 * slot); }
 
 float nr_camp_prach_hz(const struct nr_camp *c)

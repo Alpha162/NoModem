@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Preamble, response, Msg3, Msg4 and its answer (nr_access.h): 38.213 8, 38.321 5.1. */
 #include "sdkconfig.h"
-#if CONFIG_NR_PHONE_ALLOW_TX
+#if CONFIG_LTE_NETIF_ALLOW_TX
 #include <errno.h>
 #include <math.h>
 #include <stdlib.h>
