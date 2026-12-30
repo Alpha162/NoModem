@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [cell_scan, lte_sockets, cell_tower, nr_phone, nr_cell, umts_phone, umts_cell]
+        app: [cell_scan, lte_sockets, cell_tower, nr_phone, nr_cell, umts_phone, umts_cell, nb_cell]
         cell_20mhz: [""]
         umts_part: [""]
         include:
@@ -46,10 +46,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: "Tools: 32-bit C library, tshark (reads our messages, shares no code with us), Python's cryptography"
+      - name: "Tools: 32-bit C library, tshark (reads our messages, shares no code with us), Python's cryptography and numpy"
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gcc-multilib tshark python3-cryptography
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gcc-multilib tshark python3-cryptography python3-numpy
       - name: "cell_scan: overlapping FDD bands"
         working-directory: apps/cell_scan
         run: |
@@ -102,3 +102,5 @@ jobs:
         run: sh components/common/umts/host/run.sh
       - name: "3G cell and phone: the apps over a made-up cable"
         run: sh components/tower/umts/host/run.sh
+      - name: "NB-IoT cell: signals up and down (its made-up device needs pycrate, which is not here)"
+        run: sh components/tower/nb/host/run.sh
