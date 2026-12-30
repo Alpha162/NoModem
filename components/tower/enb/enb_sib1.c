@@ -1,8 +1,7 @@
 /* SPDX-FileCopyrightText: Copyright (C) 2013-2026 Software Radio Systems Limited */
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* See enb_sib1.h. Every step mirrors the UE decoder in components/common/lte_phy/dl_rar.c; the comments name the
- * decoder function each one inverts. Written for this project except turbo_encode, which is srsRAN 4G's srsran_tcod_encode (as msg3_real_encode.c's
- * tcod_encode_adapted); rate matching is srsRAN's srsran_rm_turbo_tx (lte_phy/rm_turbo.c, compiled in). */
+ * decoder function each one inverts. Written for this project; the turbo encoder is lte_phy/turbo.c's, rate matching is srsRAN's srsran_rm_turbo_tx (lte_phy/rm_turbo.c, compiled in). */
 
 #include "enb_sib1.h"
 #include "enb_code.h"
@@ -14,6 +13,7 @@
 #include "cell_regs.h"
 #include "esp_sdr/dl_decode.h"
 #include "srsran.h"
+#include "turbo.h"
 
 #ifndef M_SQRT1_2
 #define M_SQRT1_2 0.70710678118654752440
@@ -112,43 +112,6 @@ static void crc24a_attach(uint8_t *b, int n)
 	for (int i = 0; i < 3; i++) b[n / 8 + i] = (uint8_t)(crc >> (16 - 8 * i));
 }
 
-/* srsRAN's LTE turbo encoder (srsran_tcod_encode) with the QPP interleaver of K (a size of 36.212 Table
- * 5.1.3-3, so a single code block without filler). in: packed. out: 3K+12 bits, sys/p1/p2 interleaved then the 12 tail bits. */
-static void turbo_encode(const uint8_t *in, int K, uint8_t *out)
-{
-	const int index = srsran_cbsegm_cbindex((uint32_t)K), F1 = (int)f1_list[index], F2 = (int)f2_list[index];
-	int pi = 0, step = (F1 + F2) % K;   /* pi = (F1 i + F2 i^2) mod K, by differences */
-	uint8_t r1_0 = 0, r1_1 = 0, r1_2 = 0, r2_0 = 0, r2_1 = 0, r2_2 = 0;
-	int k = 0;
-	for (int i = 0; i < K; i++) {
-		uint8_t bit = (uint8_t)bit_at(in, i);
-		out[k++] = bit;
-		uint8_t fb = bit ^ (r1_2 ^ r1_1);
-		out[k++] = r1_2 ^ (r1_0 ^ fb);
-		r1_2 = r1_1; r1_1 = r1_0; r1_0 = fb;
-		bit = (uint8_t)bit_at(in, pi);
-		pi = (pi + step) % K;
-		step = (step + 2 * F2) % K;
-		fb = bit ^ (r2_2 ^ r2_1);
-		out[k++] = r2_2 ^ (r2_0 ^ fb);
-		r2_2 = r2_1; r2_1 = r2_0; r2_0 = fb;
-	}
-	for (int j = 0; j < 3; j++) {
-		const uint8_t bit = r1_2 ^ r1_1;
-		out[k++] = bit;
-		const uint8_t fb = bit ^ (r1_2 ^ r1_1);
-		out[k++] = r1_2 ^ (r1_0 ^ fb);
-		r1_2 = r1_1; r1_1 = r1_0; r1_0 = fb;
-	}
-	for (int j = 0; j < 3; j++) {
-		const uint8_t bit = r2_2 ^ r2_1;
-		out[k++] = bit;
-		const uint8_t fb = bit ^ (r2_2 ^ r2_1);
-		out[k++] = r2_2 ^ (r2_0 ^ fb);
-		r2_2 = r2_1; r2_1 = r2_0; r2_0 = fb;
-	}
-}
-
 /* Scramble bits in place with the Gold sequence c_init (36.211 7.2) from its chip `skip` on. */
 static void scramble(uint8_t *bits, int n, uint32_t c_init, uint32_t skip)
 {
@@ -223,7 +186,7 @@ int enb_dl1a_pdsch(struct enb_dl1a *s, const uint8_t *msg, int tbs, void *work)
 	if (tbs < 16 || tbs > ENB_DL1A_TBS_MAX || K % 8 != 0 || tbs != enb_dl1a_tbs(g)) return -1;
 	memcpy(tb, msg, (size_t)tbs / 8);
 	crc24a_attach(tb, tbs);
-	turbo_encode(tb, K, cw);
+	lte_turbo_encode(tb, K, cw);
 	s->pdsch_e = pdsch_bits(s->sf, g->cfi, g->rb_start, g->nprb, 14);
 	if (s->pdsch_e > ENB_DL1A_E_MAX) s->pdsch_e = ENB_DL1A_E_MAX;   /* the last symbols: the tower does not send them */
 	if (srsran_rm_turbo_tx(wbuf, RM_WORK(TB_KMAX), cw, (uint32_t)(3 * K + 12), s->pdsch,
