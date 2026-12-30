@@ -3,8 +3,8 @@
  * at the places the cell allows, then from the third second on a call's dedicated channel (25.211 5.2.1.1, 25.213 4.2.1, 4.3.2.2) with speech frames and
  * signalling for 2.5 s, then messages again. What the ear must say goes to the console in its own words. With PACKETS=1: a channel of packets' blocks and signalling.
  * With PAIR=<dB>: for a cell on one board: a shop phone and our own at once, a chip apart, the shop phone so much stronger. */
-#include "../../../common/umts/dch.c"	/* its rate matching, the other way round */
 #include "board.h"
+#include "dch.h"
 #include "umts_line.h"
 #include "umts_tx.h"
 #include "umts_rrc.h"
@@ -28,9 +28,7 @@ static uint8_t frame[32], block[20];
 static unsigned data(unsigned f, uint8_t out[DCH_FRAME])
 {
 	static uint8_t x[DCH_TRCHS][2 * DCH_TTI];
-	uint8_t y[DCH_FRAME + 100], z[DCH_FRAME];
-	struct plan p;
-	unsigned n = 0;
+	uint32_t z[DCH_BITS];
 	if (cfg != dch_up) {
 		uint8_t b[DCH_UP];
 		if (speech && f > CALL) expect('d', frames_before, DCH_UP);
@@ -56,21 +54,8 @@ static unsigned data(unsigned f, uint8_t out[DCH_FRAME])
 		block[18] &= 0xf0, memset(x[3], 0, sizeof(x[3])), (void)wcdma_encode(block, 148, 16, 3, x[3]);
 	} else if (f % 4 == 3 && signalling) expect('u', block, 19);
 	const unsigned j = speech + (cfg == dch_up ? 3U : 2U) * signalling;
-	ul_plan(cfg, j, &p);
-	for (unsigned i = 0; i < DCH_TRCHS; i++) {
-		const struct dch_trch *const t = &cfg->t[i];
-		const unsigned col = column(t)[f % t->frames];
-		const int minus = 2 * abs(p.dn[i]), plus = 2 * p.n[i];
-		int e = p.dn[i] ? e_ini(p.n[i], p.dn[i], t->frames, col) : 1;
-		for (unsigned m = 0; m < p.n[i]; m++) {
-			const uint8_t v = x[i][m * t->frames + col];
-			e -= minus;
-			if (p.dn[i] < 0) { if (e <= 0) e += plus; else y[n++] = v; }
-			else for (y[n++] = v; e <= 0; e += plus) y[n++] = v;
-		}
-	}
-	for (unsigned k = 0; k < p.data; k++) z[k] = y[k % (p.data / 30U) * 30U + wcdma_col30[k / (p.data / 30U)]];
-	for (unsigned k = 0; k < DCH_FRAME; k++) out[k] = p.data ? z[k * p.data / DCH_FRAME] : 2;
+	const unsigned n = dch_ul_code(cfg, f, j, (const uint8_t *const[]){x[0], x[1], x[2], x[3]}, z);
+	for (unsigned k = 0; k < DCH_FRAME; k++) out[k] = n ? z[k * n / DCH_FRAME >> 5] >> (k * n / DCH_FRAME & 31U) & 1U : 2;
 	return j;
 }
 

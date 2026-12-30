@@ -191,7 +191,8 @@ static void ip_in(void *context, const uint8_t *ip, size_t size)	/* as strict as
 	net.down += size;
 	if (size >= 28 && ip[0] == 0x45 && (size_t)(ip[2] << 8 | ip[3]) == size && !memcmp(ip + 16, q->u.ip, 4) && added(ip, 20, 0) == 0xffff) q->came = (unsigned)size;
 }
-static void text_at_phone(void *context, const char *from, const char *text) { (void)context, (void)from, snprintf(text_there, 6, "%s", text); }
+static bool text_at_phone(void *context, const char *from, const char *text) { (void)context, (void)from, snprintf(text_there, 6, "%s", text); return true; }
+static struct nr_inbox inbox = {.in = text_at_phone};
 /* A ping of the cell (protocol 1), or a UDP packet to a place outside (17). */
 static size_t make(uint8_t *ip, int protocol, size_t size, bool up)
 {
@@ -253,7 +254,7 @@ static int live(void)
 	} else if (w.texts) {
 		if (p->step == 0 && rested) text_there[0] = 0, line("t 99910001 Hello"), go(1);
 		else if (p->step == 1 && !strcmp(text_there, "Hello")) go(2);
-		else if (p->step == 2 && rested) text_there[0] = 0, umts_ue_send_text(u, "15550100", "World", ms()), go(3);
+		else if (p->step == 2 && rested) text_there[0] = 0, umts_ue_send_text(u, "15550100", "World", 0, ms()), go(3);
 		else if (p->step == 3 && u->text_state == NR_TEXT_REPORT) return strcmp(text_there, "World") ? -1 : good;
 	} else if (w.call) {
 		if (p->step == 0 && rested) {
@@ -298,7 +299,7 @@ static int run(void)
 		for (int i = 0; i < 32; i++) p->seq.slots[i] = (uint64_t)w.ahead;
 		p->start = p->done = p->at = -1, p->res = -2, p->blind = w.blind || p > ph;
 		hex(KEY, p->card.key), hex(OPC, p->card.opc), strcpy(p->card.imsi, p > ph ? "999700000000002" : "999700000000001");
-		p->u.uia = umts_f9, p->u.uea = umts_f8, p->u.ip_in = ip_in, p->u.text_in = text_at_phone, p->u.context = p, p->u.dch = !w.refuses;
+		p->u.uia = umts_f9, p->u.uea = umts_f8, p->u.ip_in = ip_in, p->u.inbox = &inbox, p->u.context = p, p->u.dch = !w.refuses;
 		umts_ue_init(&p->u, &p->card, &p->seq), umts_ue_cell(&p->u, 999, 70, 2, 8);
 	}
 	for (uint32_t k = 0; now < 240000000; k++) {

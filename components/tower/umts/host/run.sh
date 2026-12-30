@@ -22,7 +22,7 @@ board="$flags -m32 -msse2 -mfpmath=sse $here/board.c"
 cc $board $host$one -DUMTS_TURNS=1 -DCONFIG_UMTS_CELL_ALLOW_TX=1 "$repo/apps/umts_cell/main/cell.c" code.c $core $ear $layers $pie -lm -o cell
 for v in c pie; do cc $flags -m32 $([ $v = c ] || echo -DESP_PLATFORM -DIRAM_ATTR= -DDRAM_ATTR= -I.) "$here/viterbi_test.c" "$umts/wcdma.c" "$c/tower/enb/pie/host/pie_emu.c" -lm -o viterbi_$v; done
 cc $flags "$here/code_test.c" code.c "$cell/ear_prach.c" "$umts/wcdma.c" -lm -o code_test
-cc $board -DUMTS_TURNS=0 "$here/gen.c" "$cell/wcdma_dl.c" "$cell/wcdma_sysinfo.c" "$ue/umts_tx.c" "$umts/wcdma.c" $pie -lm -o gen
+cc $board -DUMTS_TURNS=0 "$here/gen.c" "$cell/wcdma_dl.c" "$cell/wcdma_sysinfo.c" "$ue/umts_tx.c" "$umts/dch.c" "$umts/wcdma.c" $pie -lm -o gen
 cc ${board% *} -DUMTS_TURNS=0 "$here/down.c" "$cell/wcdma_dl.c" "$cell/wcdma_sysinfo.c" "$umts/dch.c" "$umts/wcdma.c" $pie -lm -o down
 cc $board "$repo/apps/umts_cell/main/ear.c" $ear "$cell/ear_sync.c" "$cell/ear_dch.c" "$umts/dch.c" "$umts/wcdma_rx.c" "$umts/wcdma.c" -lm -o ear
 cc $board -DCONFIG_UMTS_PHONE_ALLOW_TX=1 "$repo/apps/umts_phone/main/app_main.c" "$ue/umts_tx.c" "$ue/umts_fire.c" "$umts/wcdma_rx.c" "$umts/umts_ue.c" $layers -lm -o phone
