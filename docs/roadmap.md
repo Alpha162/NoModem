@@ -83,7 +83,8 @@ antenna and a PC are enough.
 | Phone: sockets (names, UDP, TCP), text messages both ways, back after a lost link | works on the same cell; a small web page came at 0.35 kB/s. Texts of up to 330 letters, in parts. "There is room again" after a refused text: on a PC only |
 | Phone: 10 minutes on one link | done on the same cell: 121 of 121 pings answered, 22 minutes on one link |
 | Phone: sign in to a cell that is not ours | open: none was at hand. On a PC it signs in to a cell with quite other settings, and reads the channels of a third |
-| Phone: calls, fast internet, cells that put phones on a dedicated channel at once | not possible with one radio: there a phone sends and hears at the same time |
+| Phone: calls, fast internet | not by the standard with one radio: on a dedicated channel a phone sends and hears at the same time |
+| Phone: cells that put phones on a dedicated channel at once | open. In a simulation with a strict cell one radio is enough for the signalling: it sends 9 of the 15 slots of each frame and hears 5; 510 of 510 text messages in five runs of 10 minutes. It needs at least 3.5 dB more power up and 8 to 9 dB more down, cannot follow the cell's power commands as the standard asks, and is for a cable or a phone that stands still. Missing: the setup straight onto that channel, two boards for a cell of our own, and a real 3G cell as proof |
 | Phone: its crystal drifts with the chip's temperature | followed: 2 ppm in 22 minutes on the board, 10 ppm in 50 s on a PC |
 | Cell: its crystal drifts with the chip's temperature | open: it sends with the value stored on the board. A phone that is connected follows; one that searches may find it late, if it is several ppm off |
 | Phone: the repeated registration of a phone that rests for long (often about an hour) | open; the network may then forget it, and it signs in anew with its next packet |
