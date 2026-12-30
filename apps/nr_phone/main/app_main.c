@@ -22,8 +22,6 @@
 #include "lte_phy_internal.h"
 #include "nr_dl.h"
 #include "nr_connect.h"
-#include "nr_call.h"
-#include "voice.h"
 #include "nr_air.h"
 #include "scan.h"
 #include "sdr_os.h"
@@ -198,52 +196,9 @@ static int ask_name(struct nr_ue *u)
 	p[25] = sizeof(question);	/* UDP's length; no checksum: allowed over IPv4 */
 	return send_ip(u, p, sizeof(p), 17, u->dns);
 }
-#if CONFIG_AMR_NB	/* voice <0|1|2|3> [core]: from the next signin on: beside the radio, no call: 1: code and decode, 3: only code; 2: a call with the other card's phone; 4: with the PC
- * behind the cell (10.45.2.1, UDP port 4750) */
-static int g_voice, g_voice_core;
-static struct nr_call g_call;
-static const uint8_t g_far[4] = {10, 45, 2, 1};
-static int call_send(void *context, const uint8_t *p, size_t size)
-{
-	uint8_t q[20 + 8 + 4 + NR_CALL_BUNDLE * NR_CALL_FRAME] = {[20] = 4750 >> 8, 4750 & 255, 4750 >> 8, 4750 & 255, 0, (uint8_t)(8 + size)};	/* no checksum: allowed over IPv4 */
-	if (g_voice != 4) return nr_ue_send_ip(context, p, size);
-	if (size > 20 && nr_ue_waiting(context) > 250) return -EAGAIN;	/* speech: rather a gap than a queue that only delays */
-	memcpy(q + 28, p, size);
-	return send_ip(context, q, 28 + size, 17, g_far);
-}
-/* In every turn of the connected phone. The phone with the lower address calls, the other one answers. */
-static void voice_step(struct nr_ue *u, bool online)
-{
-	static bool on;
-	const uint32_t now = (uint32_t)sdr_uptime_ms();
-	const bool want = online && ((g_voice & 1) || (g_voice && g_call.state == NR_CALL_TALKING));
-	if (online && g_voice == 2 && g_call.state == NR_CALL_IDLE && !(u->ip[3] & 1) && now % 5000 < 20)
-		(void)nr_call_dial(&g_call, (const uint8_t[]){u->ip[0], u->ip[1], u->ip[2], (uint8_t)(u->ip[3] + 1)}, now);
-	if (online && g_voice == 4 && g_call.state == NR_CALL_IDLE && now % 5000 < 20) (void)nr_call_dial(&g_call, g_far, now);
-	if (g_call.state == NR_CALL_RINGING) (void)nr_call_answer(&g_call, now);
-	if (!(g_voice & 1)) nr_call_tick(&g_call, now);
-	if (want && !on) P("voice: start %d\n", voice_start(g_voice_core, g_voice == 1 ? VOICE_ECHO : g_voice == 3 ? VOICE_TALK : VOICE_CALL)), on = true;
-	if (on) voice_turn(&g_call);
-	static uint32_t told;
-	if (on && (!want || now - told > 10000)) {
-		struct voice_stats s;
-		voice_read(&s);
-		told = now;
-		P("voice: %lu frames, %lu us each, longest %lu, %lu begun too late, now %lu ms behind; heard %lu, missing %lu, level %lu; stack unused %lu | call: sent %lu, came %lu, missed %lu, late %lu, dropped %lu, there and back %u ms\n",
-		  (unsigned long)s.frames, (unsigned long)s.us, (unsigned long)s.most_us, (unsigned long)s.late, (unsigned long)s.behind, (unsigned long)s.heard, (unsigned long)s.missing, (unsigned long)s.level, (unsigned long)s.stack,
-		  (unsigned long)g_call.sent, (unsigned long)g_call.received, (unsigned long)g_call.missed, (unsigned long)g_call.late, (unsigned long)g_call.dropped, g_call.rtt_ms);
-	}
-	if (on && !online) nr_call_end(&g_call);
-	if (on && !want) voice_stop(), on = false;
-}
-#endif
 static void ip_in(void *context, const uint8_t *p, size_t size)
 {
 	(void)context;
-#if CONFIG_AMR_NB
-	const bool far = size > 28 && p[9] == 17 && !memcmp(p + 12, g_far, 4);
-	if (nr_call_in(&g_call, far ? p + 28 : p, far ? size - 28 : size, (uint32_t)sdr_uptime_ms())) return;
-#endif
 	if (size >= 28 && p[9] == 1 && p[20] == 0) {
 		const int k = p[26] << 8 | p[27], ms = (int)(sdr_uptime_ms() - g_ping.at[k % 16]);
 		if (k >= g_ping.sent || g_ping.sent - k > 16) return;
@@ -273,10 +228,6 @@ static void cmd_signin(int32_t khz, int seconds, int gain, int more)
 		return;
 	}
 	memset(&g_ping, 0, sizeof(g_ping));
-#if CONFIG_AMR_NB
-	g_call = (struct nr_call){.send = call_send, .context = &ue, .bundle = 14, .margin = 14};
-	nr_call_init(&g_call);
-#endif
 	int rc = enter(gain, more, 5, true);
 	ue.ip_in = ip_in;
 	P("signin: access %d (%d tries, step %d) after %d ms\n", rc, c.n.accesses, (int)c.access.step, (int)(sdr_uptime_ms() - t0));
@@ -307,9 +258,6 @@ static void cmd_signin(int32_t khz, int seconds, int gain, int more)
 				online = now, next = now, end = now + 1000LL * seconds;
 			}
 		}
-#if CONFIG_AMR_NB
-		voice_step(&ue, state == NR_UE_ONLINE && now < end - 1500);
-#endif
 		if (state != NR_UE_ONLINE) continue;
 		if (!g_ping.dns && now - asked > 3000 && ask_name(&ue) == 0) asked = now;
 		if (now >= next && now < end - 1500) {
@@ -320,9 +268,6 @@ static void cmd_signin(int32_t khz, int seconds, int gain, int more)
 				  (double)g_link.late, (long)g_link.ppb);
 		}
 	}
-#if CONFIG_AMR_NB
-	voice_step(&ue, false);		/* also when the connection broke off */
-#endif
 	P("signin: %s (%d), cause %d/%d; pings %d of %d, mean %d ms, worst %d; dns %s; link lost %d times; down %d blocks, %d again, %d unread, error %d; up %d orders, %d again; %d too late, asked %d times by access, %d by request; "
 	  "ready after an order %d us, after a block %d us; stack unused %u\n",
 	  online ? "was online" : "NOT online", rc, ue.cause, ue.session_cause, g_ping.answered, g_ping.sent, g_ping.answered ? (int)(g_ping.sum_ms / g_ping.answered) : 0, g_ping.worst_ms,
@@ -433,13 +378,6 @@ static bool run(char **w, int n)
 		cmd_card(w, n);
 		return true;
 	}
-#if CONFIG_AMR_NB
-	if (!strcmp(w[0], "voice") && n >= 2) {
-		g_voice = atoi(w[1]), g_voice_core = n > 2 && atoi(w[2]);
-		P("voice: %d on core %d from the next signin on\n", g_voice, g_voice_core);
-		return true;
-	}
-#endif
 	if (!strcmp(w[0], "signin") && n >= 3) {
 		cmd_signin(khz_of(w[1]), atoi(w[2]), n > 3 ? atoi(w[3]) : 8, n > 4 ? atoi(w[4]) : 8);
 		return true;

@@ -57,7 +57,6 @@ antenna and a PC are enough.
 | Phone: sign in to a cell that is not ours | open; so far it signs in to our own cell only |
 | Phone: what other cells ask for (channel reports, second bandwidth part, 30 MHz) | open |
 | Phone: internet and text messages on boards | open; text messages work in the test on the PC |
-| Test call: S3 phone, S3 cell, PC | works over a cable, with a made-up voice ([how to](getting-started.md#the-5g-test-call)) |
 
 ## 3G
 

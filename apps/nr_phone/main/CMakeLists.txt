@@ -11,7 +11,7 @@ set(sim ${repo}/components/modem/lte_ue/s3_softsim.c ${uicc}/utils/ss_profile.c 
 set(search ../../cell_scan/main)
 idf_component_register(SRCS "app_main.c" "../../lab_shell.c" ${search}/scan.c ${search}/sib1.c ${search}/pss.c ${search}/sss.c ${search}/nr.c ${search}/nr_scan.c ${search}/synth.c ${sim} ${bench}
                        INCLUDE_DIRS "." "../.." "${search}"
-                       REQUIRES nr nr_l3 nr_ue amr lte20 lte_sec esp_sdr sdr_os lte_phy board_xtal esp_timer)
+                       REQUIRES nr nr_l3 nr_ue lte20 lte_sec esp_sdr sdr_os lte_phy board_xtal esp_timer)
 target_include_directories(${COMPONENT_LIB} PRIVATE ${repo}/components/common/lte_phy ${uicc}/include ${uicc}/src/softsim)
 target_compile_definitions(${COMPONENT_LIB} PRIVATE CONFIG_USE_SYSTEM_HEAP)
 # nr_l3, linked after this, wants it.

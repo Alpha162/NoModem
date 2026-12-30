@@ -45,7 +45,7 @@ phone and as the cell. This is where it stands today:
 | **Sign in with a SIM** | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
 | **Get data** | 🟡 | ✅ | ✅ | ✅ | ⬜ | ✅ |
 | **SMS (send, receive)** | ⬜ | ✅ | 🟡 | ✅ | ⬜ | ✅ |
-| **Phone call** | ⬜ | 🟡 | ⬜ | ⬜ | 🟡 | 🟡 |
+| **Phone call** | ⬜ | 🟡 | ⬜ | ⬜ | ⬜ | ⬜ |
 | **All features** | **0 %** | **67 %** | **85 %** | **79 %** | **14 %** | **80 %** |
 
 ✅ works with equipment we did not build · 🟡 partly, or only between our own boards · ⬜ not yet
@@ -69,7 +69,7 @@ phone and as the cell. This is where it stands today:
 | Ping and DNS | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
 | Internet (UDP, TCP) | ⬜ | ✅ | ✅ | ✅ | ⬜ | ✅ |
 | SMS | ⬜ | ✅ | 🟡 | ✅ | ⬜ | ✅ |
-| Phone calls | ⬜ | 🟡 | ⬜ | ⬜ | 🟡 | 🟡 |
+| Phone calls | ⬜ | 🟡 | ⬜ | ⬜ | ⬜ | ⬜ |
 | Comes back after a lost link | ⬜ | 🟡 | ✅ | ✅ | 🟡 | ✅ |
 | Stable for 10 minutes | ⬜ | 🟡 | ✅ | ✅ | 🟡 | ✅ |
 | 10 MHz wide | – | – | ✅ | ✅ | 🟡 | ✅ |
@@ -86,8 +86,8 @@ phone and as the cell. This is where it stands today:
   since it changed. Real phone calls need a call server (IMS) and stay out.
 - **4G cell:** one Android phone at a time, about 6 kB/s down and 4 kB/s up; 600 of 600 pings in 10 minutes. Text messages go
   both ways, also when the phone was idle.
-- **5G phone:** on two tries a lab's network refused our card before the SIM check. On our own cell everything up to a test
-  call works, with a made-up voice and a program on a PC at the other end.
+- **5G phone:** on two tries a lab's network refused our card before the SIM check. On our own cell signing in, pings and a
+  name lookup work.
 - **5G cell:** the modem held a link for 12 minutes, 726 of 726 pings, 3 to 5 kB/s down. 20 and 30 MHz are only announced: all
   it sends and hears fits in 10 MHz.
 - **3G cell:** tested with one Android phone. Two boards (one sends, one hears): signed in after 4 s; text messages both ways;
