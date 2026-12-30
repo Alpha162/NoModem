@@ -44,8 +44,8 @@ phone and as the cell. This is where it stands today:
 | **Find the network** | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Sign in with a SIM** | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
 | **Get data** | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
-| **SMS (send, receive)** | ⬜ | ✅ | 🟡 | ✅ | 🟡 | ✅ |
-| **Phone call** | ⬜ | 🟡 | ⬜ | ⬜ | ⬜ | ⬜ |
+| **SMS (send, receive)** | 🟡 | ✅ | 🟡 | ✅ | 🟡 | ✅ |
+| **Phone call** | – | 🟡 | ⬜ | ⬜ | ⬜ | ⬜ |
 | **All features** | **0 %** | **67 %** | **85 %** | **79 %** | **14 %** | **80 %** |
 
 ✅ works with equipment we did not build · 🟡 partly, or only between our own boards · ⬜ not yet
@@ -60,18 +60,18 @@ phone and as the cell. This is where it stands today:
 
 | | 3G phone | 3G cell | 4G phone | 4G cell | 5G phone | 5G cell |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| **Confirmed** | **0 of 11** | **8 of 12** | **11 of 13** | **11 of 14** | **2 of 14** | **12 of 15** |
+| **Confirmed** | **0 of 10** | **8 of 12** | **11 of 13** | **11 of 14** | **2 of 14** | **12 of 15** |
 | Find the cell / be found | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Read / send the cell's settings | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Sign in with a SIM | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
-| Encryption | ⬜ | ✅ | ✅ | ✅ | 🟡 | ✅ |
+| Encryption | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
 | IP address | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
 | Ping and DNS | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
-| Internet (UDP, TCP) | ⬜ | ✅ | ✅ | ✅ | 🟡 | ✅ |
-| SMS | ⬜ | ✅ | 🟡 | ✅ | 🟡 | ✅ |
-| Phone calls | ⬜ | 🟡 | ⬜ | ⬜ | ⬜ | ⬜ |
-| Comes back after a lost link | ⬜ | 🟡 | ✅ | ✅ | 🟡 | ✅ |
-| Stable for 10 minutes | ⬜ | 🟡 | ✅ | ✅ | 🟡 | ✅ |
+| Internet (UDP, TCP) | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
+| SMS | 🟡 | ✅ | 🟡 | ✅ | 🟡 | ✅ |
+| Phone calls | – | 🟡 | ⬜ | ⬜ | ⬜ | ⬜ |
+| Comes back after a lost link | 🟡 | 🟡 | ✅ | ✅ | 🟡 | ✅ |
+| Stable for 10 minutes | 🟡 | 🟡 | ✅ | ✅ | 🟡 | ✅ |
 | 10 MHz wide | – | – | ✅ | ✅ | 🟡 | ✅ |
 | 20 MHz wide | – | – | ✅ | ⬜ | 🟡 | 🟡 |
 | 30 MHz wide | – | – | – | – | 🟡 | 🟡 |
@@ -105,7 +105,12 @@ phone and as the cell. This is where it stands today:
   fill; 1,028 blocks from the phone read and none broken in 2 minutes. How hot it gets depends on the board: 51 C after 2
   minutes on one, on another 95 C after 80 s, where a run stops. Measured with older test programs only: 12 minutes on one
   link, and that phone together with our own. The far end of a call is a program on a PC.
-- **3G phone:** for our own cell only: it signs in, gets an address, and its pings are answered (measured with an older test program).
+- **3G phone:** reads a cell's settings and signs in as any phone does; tried on our own cell only, over a cable. Online after 6 s,
+  encrypted; 121 of 121 pings answered in 10 minutes, after 1 s on the mean; a name after 0.7 s, a small web page at 0.35 kB/s; text
+  messages both ways, up to 330 letters tried, also when it rested: there about 3 s after they were sent. It kept one link for 22 minutes,
+  through three rests of 190 s. When the cell was off for 18 s, it signed in again by itself. It follows the cell when its crystal drifts
+  with the chip's warmth: 2 ppm in that run. Phone calls are not possible with one radio, nor are cells that put their phones on a
+  dedicated channel at once: there a phone must send and hear at the same time.
 
 </details>
 

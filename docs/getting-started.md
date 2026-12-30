@@ -369,7 +369,7 @@ network refuses is not tried again before the standard allows it. What the phone
 
 ## The 3G cell and phone
 
-`apps/umts_cell` is a small 3G test cell, `apps/umts_phone` a 3G phone **for this cell only**, still work in progress. How far each is:
+`apps/umts_cell` is a small 3G test cell, `apps/umts_phone` a 3G phone, still work in progress. How far each is:
 [README](../README.md#progress). Both use one frequency: 2140 MHz down, 1950 MHz up (band 1).
 
 > **Shielded lab or licence only**, as for the 4G test cell above: cable first, test devices and test SIMs only. **A phone on this cell reaches
@@ -420,9 +420,25 @@ and stops at 95 C. How hot the chip gets depends on the board: alone at power st
 two boards stayed at 64 C.
 After each run the board restarts and waits for the next line.
 
-**Our 3G phone** takes no card: it has a made-up one, `999700000000001` with the published test keys of 3GPP TS 35.208 (set 1), and that
-goes on the cell's start line. Use it with the cell on one board. `s 20` listens for 20 seconds; `a 60 2` signs in, opens a data
-session and pings the cell for 60 seconds, at power step 2 of 0 to 3.
+**The 3G phone** knows nothing of our cell: it finds a cell at 2140 MHz, reads its settings and signs in as any phone does. It has a made-up card at the start,
+`999700000000001` with the published test keys of 3GPP TS 35.208 (set 1); that goes on the cell's start line. Its console:
+
+| Type | What |
+|---|---|
+| `listen 20` | Finds the cell and reads it, 20 seconds. Sends nothing |
+| `card <IMSI> <K> <OPc>` | Another card of a test network (001, 999) |
+| `signin 2` | Signs in at power step 2 of 0 to 3 and stays online, back by itself after a lost link |
+| `ping 600 - 5` | Pings the cell for 600 seconds, one every 5 |
+| `name example.com`, `get example.com` | A name lookup; a page over TCP. The cell needs its PC program for these |
+| `text 15550100 Hello` | A text message. Those that come are printed |
+| `off` | Ends the link |
+
+With nothing to do it listens at its paging times only. In your own app it is the interface of [Sockets](sockets.md), with `CONFIG_LTE_RADIO_3G`, at the moment for test cards only.
+
+**What it cannot do:** its one radio either sends or hears, and the turn takes 0.4 ms. That is enough for the channels that phones share (RACH and FACH), not for a
+dedicated channel, on which a phone sends and hears at the same time. So **no phone calls, no fast internet, and no cell that puts its phones on a dedicated
+channel at once**, as many public networks do. The cell's common channel must have a spreading factor of 64 or more. No UEA2 and UIA2 yet: a cell must accept the
+older UEA1 and UIA1, which every 3G phone has.
 
 ## Tests on a PC
 
