@@ -147,13 +147,16 @@ int nr_wide_find(const struct nr_wide *g, const int16_t *t, int pci, int slot, u
 
 /* The search. */
 static struct nr_found found;
+static const struct lte_ue_tower tower = {.dl_khz = NR_GNB_DL_MHZ * 1000 - 150, .pci = 0xffff}, any = {.pci = 0xffff};
+static int band_scans;
+static bool barred_cell;
 void nr_scan(int band, int32_t khz, bool known)
 {
-	(void)band, (void)known;
-	now += 240000ull * 1200;
+	(void)known;
+	now += 240000ull * (band ? 8000 : 1200), band_scans += band != 0;
 	const int frame = slot_of(now) / 20 * 2;
-	found = (struct nr_found){.khz = khz, .band = 1, .u = 1, .t_pss = cell_t0 + 2400000ull * (uint64_t)frame + (uint64_t)((80 + 1096 * 2) * 15.625f),
-				  .c = {.pci = gnb.pci, .mib = true, .kssb = gnb.kssb, .coreset0 = nr_gnb_coreset0, .ss0 = 6, .dmrs = 2, .sfn = frame % 1024, .signal_db = -34}};
+	found = (struct nr_found){.khz = khz ? khz : (int32_t)tower.dl_khz, .band = 1, .u = 1, .t_pss = cell_t0 + 2400000ull * (uint64_t)frame + (uint64_t)((80 + 1096 * 2) * 15.625f),
+				  .c = {.pci = gnb.pci, .mib = true, .kssb = gnb.kssb, .coreset0 = nr_gnb_coreset0, .ss0 = 6, .dmrs = 2, .sfn = frame % 1024, .signal_db = -34, .barred = barred_cell}};
 }
 const struct nr_found *nr_scan_found(int *n) { return *n = !cell.off, &found; }
 int scan_init(float *m) { (void)m; return 0; }
@@ -174,6 +177,9 @@ int esp_sdr_rx_set_lpf(int l) { (void)l; return 0; }
 int esp_sdr_tx_set_gain(int g) { (void)g; return 0; }
 int sdr_phy_worker_start(void) { return 0; }
 int board_xtal_load(int32_t *p) { *p = 0; return 0; }
+static int32_t kept;	/* the frequency of the last time */
+int board_value_load(const char *key, int32_t *v) { (void)key; return kept ? *v = kept, 0 : -1; }
+int board_value_store(const char *key, int32_t v) { (void)key; return kept = v, 0; }
 uint32_t esp_rom_crc32_le(uint32_t c0, const uint8_t *p, uint32_t n) { (void)p, (void)n; return c0; }
 
 /* The app: a ping a second when told to, and a plan of what happens when. */
@@ -217,7 +223,7 @@ static bool app_keep(void *arg)
 static bool app_text(void *arg, const char *from, const char *what) { (void)arg, (void)from; return app.full ? false : (strcpy(app.text, what), app.texts++, true); }
 static void app_done(void *arg, bool good) { (void)arg, app.done++, app.good += good; }
 static const struct lte_ue_hold hooks_of_app = {.up = app_up, .next_ul = app_ul, .dl = app_dl, .keep = app_keep, .text_in = app_text, .text_done = app_done};
-static const struct lte_ue_tower tower = {.dl_khz = NR_GNB_DL_MHZ * 1000 - 150, .pci = 0xffff};
+static const struct lte_ue_tower *where = &tower;
 
 static int t0;	/* the run's first second */
 static lte_ue_err_t run(int seconds, void (*plan)(int), bool pinging)
@@ -225,7 +231,7 @@ static lte_ue_err_t run(int seconds, void (*plan)(int), bool pinging)
 	memset(&app, 0, sizeof(app)), ping_due = false;
 	t0 = app.second = (int)(sdr_uptime_ms() / 1000);
 	app.stop = sdr_uptime_ms() + 1000LL * seconds, app.plan = plan, app.pinging = pinging;
-	return lte_ue_hold(&me, &tower, &hooks_of_app);
+	return lte_ue_hold(&me, where, &hooks_of_app);
 }
 static void restart(void)	/* the cell, as after a reset */
 {
@@ -239,7 +245,7 @@ static void restart(void)	/* the cell, as after a reset */
 }
 static void new_sim(char last)
 {
-	struct lte_ue_sim sim = {.imsi = "001010000000001"};
+	struct lte_ue_sim sim = {.imsi = "001010000000001", .classes = 1 << 15};
 	sim.imsi[14] = last;
 	memcpy(sim.k, subs[0].card.key, 16), memcpy(sim.opc, subs[0].card.opc, 16);
 	(void)lte_ue_load_sim(&me, &sim);
@@ -280,7 +286,7 @@ static void foreign(void)
 	for (unsigned i = 0, x; i < sizeof(b); i++) sscanf(message + 2 * i, "%2x", &x), b[i] = (uint8_t)x;
 	nr_ded_init(&d);
 	const bool read = !nr_rrc_read(NR_DL_CCCH, b, sizeof(b), &r) && !nr_rrc_ded(b, &r, &d) && !nr_camp_own(&d, &o);
-	check(read && can(&c, &d) && o.places == 8 && o.place[7].occ == 2 && o.every == 40 && o.report[0].every == 80 && o.report[0].offset == 1 && o.report[0].bits == 4, "another make of cell: its settings are read, the phone can do them all");
+	check(read && can(&c, &d) && o.places == 8 && o.place[7].occ == 2 && o.every == 40 && o.report[0].every == 80 && o.report[0].offset == 1 && o.report[0].bits == 4 && nr_camp_report(&o.report[0], 20, -90, 0) == 6 && nr_camp_report(&o.report[0], 1, -90, 0) == 12, "another make of cell: its settings are read, the phone can do them all");
 }
 
 int main(int n, char **v)
@@ -317,7 +323,18 @@ int main(int n, char **v)
 	check(app.texts == 1 && !boxes[0].size && there_at - asked_at < 13000, "no room for a text: the cell keeps it, hears after 10 s that there is room, and sends it again");
 	new_sim('2');
 	had = accesses;
-	check(run(30, NULL, false) == LTE_UE_ERR_NETWORK_REJECTED && accesses == had + 1 && barred == 11 && run(30, NULL, false) == LTE_UE_ERR_NETWORK_REJECTED && accesses == had + 1, "a card the cell does not know: refused, and not tried again");
+	check(run(30, NULL, false) == LTE_UE_ERR_NETWORK_REJECTED && accesses == had + 1 && bar.cause == 11 && run(30, NULL, false) == LTE_UE_ERR_NO_TOWER && accesses == had + 1, "a card the cell does not know: refused, and not tried again");
+	now += 240000ull * 61 * 60000;
+	check(run(30, NULL, false) == LTE_UE_ERR_NETWORK_REJECTED && accesses == had + 2, "nobody signed that refusal: tried once more after an hour");
+	restart(), new_sim('1');
+	had = accesses, card.classes = 1 << 3;
+	check(run(30, NULL, false) == LTE_UE_ERR_NO_TOWER && accesses == had, "a cell reserved for its operator, an ordinary card: left alone");
+	card.classes = 1 << 11, barred_cell = true;
+	check(run(30, NULL, false) == LTE_UE_ERR_NO_TOWER && accesses == had, "a barred cell: left alone");
+	barred_cell = false, where = &any, kept = 0;
+	const bool first = run(30, NULL, true) == LTE_UE_OK && app.ups == 1 && band_scans == 1 && kept == (int32_t)tower.dl_khz;
+	check(first && run(30, NULL, true) == LTE_UE_OK && app.ups == 1 && band_scans == 1, "no cell named: found in the band, the next time at once where it was");
+	where = &tower;
 	new_sim('1');
 	subs[0].card.key[0] ^= 1;	/* the cell has another key */
 	check(run(30, NULL, false) == LTE_UE_ERR_SIM_AUTH_FAILED && !app.ups, "a cell without the card's key: not trusted");

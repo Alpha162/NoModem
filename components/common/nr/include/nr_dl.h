@@ -61,7 +61,7 @@ struct nr_dci {
 	int harq, tpc, pucch, k1;	/* Msg4's answer: resource indicator, slots */
 	int seed;		/* which of the pilots' identities */
 	bool dense;		/* data between the pilots */
-	float strength;		/* its pilots' power over the noise around them; 0: not measured */
+	float strength, level;	/* its pilots' power: over the noise around them, and as such (full scale: 1); 0: not measured */
 	uint8_t bits[NR_DCI_BITS];
 };
 /* A DCI with this RNTI, on 8 or 4 CCEs: 1, or 0. Needs the tones of symbol 0. */

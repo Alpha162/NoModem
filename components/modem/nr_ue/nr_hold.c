@@ -24,7 +24,8 @@ static struct lte_ue me;		/* only its state, settings and status */
 static struct s3_softsim_profile card;	/* never printed */
 static struct s3_softsim_sequence sequence;
 static struct nr_air air;
-static uint8_t barred;			/* the cause with which a network refused this card: nothing is sent with it any more */
+static int gain = 60;			/* the receiver's */
+enum { board_dbm = 1 /* the signal that would fill the receiver at gain step 0, by its noise: good to some 6 dB */ };
 static bool measured;			/* the crystal's value came from the board's memory */
 static unsigned silent;			/* packets since the last one that came */
 static int64_t silent_at;		/* when the first of them went */
@@ -35,20 +36,19 @@ void nr_search(int band, int32_t khz)
 	/* The search captures in bank 0 only and works in the two others, which lie side by side. */
 	_Static_assert(SCAN_FLOATS * sizeof(float) <= 2 * 65536, "the search fits two banks");
 	(void)scan_init((float *)esp_sdr_rx_ring_bank(2));
+	(void)esp_sdr_rx_set_gain(gain);
 	nr_scan(band, khz, measured);
 }
 
 int nr_find(int32_t khz, int pci)
 {
 	struct nr_air *const l = &air;
-	static int gain = 60;	/* the receiver's */
 	const struct nr_found *f = NULL;
 	uint8_t out[NR_BLOCK];
 	int n = 0;
 	/* The gain by the level of the SSB: 34 dB under full scale, some 0.8 dB a step. Lower, a weak cell drowns in the receiver's own noise; higher, a loaded one is cut off. */
 	for (int looks = 3; looks; looks--) {
 		const int before = gain;
-		(void)esp_sdr_rx_set_gain(gain);
 		nr_search(0, khz);
 		f = nr_scan_found(&n);
 		for (; n && (!f->c.mib || f->u != 1 || (pci >= 0 && f->c.pci != pci)); n--) f++;
@@ -58,16 +58,17 @@ int nr_find(int32_t khz, int pci)
 	}
 	if (!n) return P("sib1: no such cell\n"), -ENODEV;
 	(void)esp_sdr_rx_set_gain(gain);
-	*l = (struct nr_air){.camp = {.ssb_khz = f->khz, .pci = f->c.pci, .ssb = f->c.ssb, .kssb = f->c.kssb, .coreset0 = f->c.coreset0, .ss0 = f->c.ss0, .first_pilot = f->c.dmrs}};
+	*l = (struct nr_air){.camp = {.ssb_khz = f->khz, .pci = f->c.pci, .ssb = f->c.ssb, .kssb = f->c.kssb, .coreset0 = f->c.coreset0, .ss0 = f->c.ss0, .first_pilot = f->c.dmrs, .barred = f->c.barred},
+			      .dbm = f->c.signal_db - 21.0f /* its 127 tones */ - 0.87f * (float)gain + board_dbm};
 	int rc = nr_air_start(l, f->t_pss, f->c.sfn, f->c.half, f->hz, esp_sdr_get_freq_corr_ppb());
 	if (rc == 0) rc = nr_air_sib1(l, 200, out);
 	if (rc <= 0) return P("sib1: PCI %d: not read (%d)\n", l->camp.pci, rc), rc ? rc : -ENOMSG;
 	/* The message names a place: shown are its size, checksum and what the phone needs of it. */
 	const struct nr_sib1 *s = &l->camp.sib;
 	P("sib1: PCI %d: %d bytes, checksum %08lx; uplink %d blocks from %ld kHz, preamble: index %d, block %d, %d numbers, zone %d; window %d, contention %d ms, "
-	  "Msg3 rows %d, PUCCH set %d; paging: %d frames of %d; lists %d networks%s; offset %.0f Hz, clock %ld ppb\n", l->camp.pci, rc, (unsigned long)esp_rom_crc32_le(0, out, (uint32_t)rc), s->up.prbs,
+	  "Msg3 rows %d, PUCCH set %d; paging: %d frames of %d; lists %d networks%s%s; signal %.0f dBm, %.1f dB over the noise; offset %.0f Hz, clock %ld ppb\n", l->camp.pci, rc, (unsigned long)esp_rom_crc32_le(0, out, (uint32_t)rc), s->up.prbs,
 	  (long)l->camp.up_khz, s->prach_index, s->prach_start, s->preambles, s->prach_zone, s->ra_window_slots, s->contention_sf, s->npusch, s->pucch_set, s->page_frames, s->page_cycle, s->networks,
-	  s->reserved ? ", reserved for the operator" : "", (double)l->camp.rx.cfo_hz, (long)l->ppb);
+	  s->reserved ? ", reserved for the operator" : "", l->camp.barred ? ", barred" : "", (double)l->dbm, (double)l->noise_db, (double)l->camp.rx.cfo_hz, (long)l->ppb);
 	return 0;
 }
 
@@ -141,13 +142,87 @@ static int rest(void)
 	return 0;
 }
 
-/* Test cards on test networks only: the number goes out unprotected, and theirs is nobody's. Any other card only in a build with the board's own device
- * number, and to the cell that is named by its number. */
-static bool may_join(const struct lte_ue_tower *t)
+/* Refusals (24.501 5.5.1.2.5): for the card anywhere, for this network, for this area; or only for some time. */
+static struct { enum { FOR_NOW, FOR_CARD, FOR_NETWORK, FOR_AREA } what; uint8_t cause, tries; int mcc, mnc; uint32_t tac; int64_t until; } bar;
+
+static int64_t minutes(unsigned least, unsigned most)
 {
-	const int mcc = air.camp.sib.mcc, home = 100 * (card.imsi[0] & 15) + 10 * (card.imsi[1] & 15) + (card.imsi[2] & 15);
-	if (home == 1 || home == 999) return mcc == home;
-	return mcc != 1 && mcc != 999 && t->pci < 1008 && strcmp(S3_LTE_NAS_IMEISV, "0000000000000001");
+	uint32_t r;
+	sdr_random_fill(&r, sizeof(r));
+	return 60000LL * (least + r % (most - least + 1));
+}
+
+static void refused(void)
+{
+	const struct nr_sib1 *s = &air.camp.sib;
+	const uint8_t cause = ue.cause;
+	const bool known = ue.refusal[1];	/* signed: from the network itself. Else a false cell may have said it: not for ever (5.3.20.2, T3247) */
+	const int32_t busy = known ? ue.wait_s[0] : -1, again = ue.wait_s[1];	/* T3346, T3502 */
+	bar.cause = cause, bar.mcc = s->mcc, bar.mnc = s->mnc, bar.tac = s->tac;
+	bar.what = cause == 3 || cause == 6 || cause == 7 ? FOR_CARD : cause == 11 || cause == 27 || cause == 31 || cause == 62 || cause == 73 ? FOR_NETWORK :
+		   cause == 12 || cause == 13 || cause == 15 ? FOR_AREA : FOR_NOW;
+	int64_t wait = known ? INT64_MAX / 2 : minutes(30, 60);
+	if (cause == 22) wait = busy > 0 ? 1000LL * busy : busy == -2 ? INT64_MAX / 2 : minutes(15, 30);
+	else if (bar.what == FOR_NOW) wait = ++bar.tries % 5 ? 10000 /* T3511 */ : 1000LL * (again > 0 ? again : 720);
+	bar.until = ms() + wait;
+}
+
+static bool at_home(const struct nr_net *n)
+{
+	int mcc = 0, mnc = 0;
+	for (int i = 0; i < 3; i++) mcc = 10 * mcc + (card.imsi[i] & 15);
+	for (int i = 0; i < n->mnc_digits; i++) mnc = 10 * mnc + (card.imsi[3 + i] & 15);
+	return n->mcc == mcc && n->mnc == mnc;
+}
+
+/* Why the cell whose SIB1 was just read is not for this phone, or NULL; its network is chosen then: the card's own, if it is there. 38.304 5.3.1. */
+static const char *unsuitable(const struct lte_ue_tower *t)
+{
+	struct nr_sib1 *s = &air.camp.sib;
+	int i = 0;
+	while (i < s->networks && i < NR_NETS && !at_home(&s->net[i])) i++;
+	const bool home = i < s->networks && i < NR_NETS, test = !strncmp(card.imsi, "001", 3) || !strncmp(card.imsi, "999", 3);
+	nr_sib1_choose(s, ue.network = home ? (uint8_t)i : 0);
+	if (air.camp.barred || s->other) return "barred";
+	if (s->reserved && !(home && card.classes & (1U << 11 | 1U << 15))) return "reserved for its operator (cards of its own with access class 11 or 15)";
+	/* Test cards on test networks only: the number goes out unprotected, and theirs is nobody's. Any other card only in a build with the board's own device
+	 * number, and to the cell that is named by its number. */
+	if (test ? !home : s->mcc == 1 || s->mcc == 999 || t->pci > 1007 || !strcmp(S3_LTE_NAS_IMEISV, "0000000000000001")) return "not for this card and build (test cards: their own test network)";
+	if (ms() < bar.until && (bar.what == FOR_CARD || bar.what == FOR_NOW || (bar.mcc == s->mcc && bar.mnc == s->mnc && (bar.what == FOR_NETWORK || bar.tac == s->tac)))) return "it has refused this card";
+	return NULL;
+}
+
+static int look_at(const struct lte_ue_tower *t, int32_t khz, int pci)
+{
+	const int rc = nr_find(khz, pci);
+	const char *const why = rc ? NULL : unsuitable(t);
+	if (why) P("5g: cell %d: %s\n", air.camp.pci, why);
+	return why ? -EPERM : rc;
+}
+
+/* The named cell; or the one of the last time, else the strongest of band n1 that is for us (38.304 5.2.3.2). 0, or an error of nr_find(), -EPERM: none for us. */
+static int choose(const struct lte_ue_tower *t)
+{
+	enum { most = 6 };
+	struct { int32_t khz; int pci; float db; } best[most] = {0};
+	const int pci = t->pci < 1008 ? t->pci : -1;
+	int32_t khz = (int32_t)t->dl_khz, last = 0;
+	(void)board_value_load("nr_khz", &last);
+	int rc = khz ? look_at(t, khz, pci) : last ? look_at(t, last, pci) : -ENODEV, n;
+	if (rc && !khz) {
+		gain = 60;
+		nr_search(1, 0);
+		const struct nr_found *f = nr_scan_found(&n);
+		for (; n--; f++) {	/* the strongest first */
+			int k = most;
+			if (!f->c.mib || f->u != 1 || f->c.barred || (pci >= 0 && f->c.pci != pci)) continue;
+			for (; k && (!best[k - 1].khz || best[k - 1].db < f->c.signal_db); k--) if (k < most) best[k] = best[k - 1];
+			if (k < most) best[k].khz = f->khz, best[k].pci = f->c.pci, best[k].db = f->c.signal_db;
+		}
+		for (int k = 0; rc && k < most && best[k].khz; k++) rc = look_at(t, best[k].khz, best[k].pci);
+	}
+	if (rc == 0 && last != air.camp.ssb_khz) (void)board_value_store("nr_khz", air.camp.ssb_khz);	/* the radio rests */
+	return rc;
 }
 
 /* What the network said beside its cause, as shapes: the numbers of its NAS messages, the refusal's elements by tag and size, its two waiting times, the release. */
@@ -210,12 +285,12 @@ static int connected(bool *online, int64_t *seen)
 static lte_ue_err_t hold(const struct lte_ue_tower *t)
 {
 	bool online = false;
-	int lost = 0, pci = t->pci < 1008 ? t->pci : -1, rc = nr_find((int32_t)t->dl_khz, pci);
-	if (rc) return rc == -ENODEV ? LTE_UE_ERR_NO_TOWER : rc == -ENOTSUP ? LTE_UE_ERR_TOWER_NOT_SUPPORTED : LTE_UE_ERR_NO_SYSTEM_INFO;
-	const struct nr_sib1 *s = &air.camp.sib;
-	pci = air.camp.pci;
-	if (!may_join(t)) return P("5g: this card does not go to this network, nothing is sent\n"), LTE_UE_ERR_TOWER_NOT_SUPPORTED;
 	memset(&ue, 0, sizeof(ue));
+	int lost = 0, rc = choose(t);
+	if (rc) return rc == -ENODEV || rc == -EPERM ? LTE_UE_ERR_NO_TOWER : rc == -ENOTSUP ? LTE_UE_ERR_TOWER_NOT_SUPPORTED : LTE_UE_ERR_NO_SYSTEM_INFO;
+	const struct nr_sib1 *s = &air.camp.sib;
+	const int32_t khz = air.camp.ssb_khz;
+	const int pci = air.camp.pci;
 	ue.ip_in = ip_in, silent = 0;
 	if (hooks->text_in && text) text->box.in = hooks->text_in, text->box.arg = hooks->arg, ue.inbox = &text->box, text->part = 0;
 	nr_ue_init(&ue, &card, &sequence);
@@ -233,7 +308,7 @@ static lte_ue_err_t hold(const struct lte_ue_tower *t)
 			told();
 			/* 20 to 26 are our own words for a network without the card's key, but for 22: congestion, only for now. */
 			const bool only_here = ue.cause >= 20 && ue.cause <= 26;
-			if (ue.state == NR_UE_REFUSED && !only_here) barred = ue.cause;
+			if (ue.state == NR_UE_REFUSED && (!only_here || ue.cause == 22)) refused();
 			end = ue.unable ? LTE_UE_ERR_TOWER_NOT_SUPPORTED : ue.session_cause ? LTE_UE_ERR_NO_BEARER : ue.cause == 3 || (only_here && ue.cause != 22) || ue.state != NR_UE_REFUSED ? LTE_UE_ERR_SIM_AUTH_FAILED : LTE_UE_ERR_NETWORK_REJECTED;
 			break;
 		}
@@ -249,7 +324,7 @@ static lte_ue_err_t hold(const struct lte_ue_tower *t)
 		if ((rc == 1 || (rc == -ECONNRESET && ue.released)) && ms() - seen < away_ms) continue;
 		P("5g: link lost (%d), %d so far\n", rc, ++lost);
 		silent = 0;
-		while (ms() - seen < away_ms && keep() && (rc = nr_find((int32_t)t->dl_khz, pci)) != 0) {
+		while (ms() - seen < away_ms && keep() && (rc = look_at(t, khz, pci)) != 0) {
 		}
 		if (rc || ms() - seen >= away_ms || nr_access_prepare(&air, 0)) break;
 	}
@@ -287,7 +362,9 @@ void s3_softsim_set(const struct s3_softsim_profile *p)
 {
 	card = *p;
 	memset(&sequence, 0, sizeof(sequence));
-	barred = 0;
+#if CONFIG_LTE_NETIF_ALLOW_TX
+	memset(&bar, 0, sizeof(bar));
+#endif
 }
 void s3_softsim_clear(void) { s3_softsim_set(&(struct s3_softsim_profile){0}); }
 bool s3_softsim_loaded(void) { return card.imsi[0]; }
@@ -308,7 +385,6 @@ lte_ue_err_t lte_ue_hold(lte_ue_t *ue, const struct lte_ue_tower *tower, const s
 	if (!s3_softsim_loaded()) return LTE_UE_ERR_NO_SIM;
 	if (ue->busy) return LTE_UE_ERR_RADIO_BUSY;
 #if CONFIG_LTE_NETIF_ALLOW_TX
-	if (barred) return P("5g: this card was refused (cause %d): nothing is sent until another one is loaded\n", barred), LTE_UE_ERR_NETWORK_REJECTED;
 	if (h->text_in && !text) text = calloc(1, sizeof(*text));
 	hooks = h;
 	ue->busy = true, ue->state = LTE_UE_STATE_CONNECTING, ue->status.stage = LTE_UE_STAGE_SYNC;

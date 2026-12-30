@@ -90,6 +90,7 @@ struct lte_ue_sim {
 	char imsi[16];		/* IMSI as decimal digits, ending with '\0' (up to 15 digits) */
 	uint8_t k[16];		/* subscriber key K */
 	uint8_t opc[16];	/* operator key OPc */
+	uint16_t classes;	/* 5G: its access classes (EF ACC, TS 31.102: bit k for class k); 0: an ordinary card */
 };
 
 /* The cell width this build is for (menuconfig LTE_CELL_20MHZ): the only bandwidth_mhz it signs in to. */

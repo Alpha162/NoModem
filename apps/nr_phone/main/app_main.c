@@ -75,7 +75,7 @@ static void cmd_look(char **w, int n)
 	else P("no memory\n");
 }
 
-/* card <IMSI> <K> <OPc>: only of a test network, since its number goes out unprotected. */
+/* card <IMSI> <K> <OPc> [access class]: only of a test network, since its number goes out unprotected. */
 static bool hex16(const char *t, uint8_t out[16])
 {
 	unsigned v;
@@ -85,9 +85,9 @@ static bool hex16(const char *t, uint8_t out[16])
 	}
 	return strlen(t) == 32;
 }
-static void cmd_card(char **w)
+static void cmd_card(char **w, int n)
 {
-	struct lte_ue_sim sim = {0};
+	struct lte_ue_sim sim = {.classes = n > 4 ? (uint16_t)(1U << (atoi(w[4]) & 15)) : 0};
 	const bool test = !strncmp(w[1], "001", 3) || !strncmp(w[1], "999", 3), good = test && strlen(w[1]) == 15 && hex16(w[2], sim.k) && hex16(w[3], sim.opc);
 	strlcpy(sim.imsi, w[1], sizeof(sim.imsi));
 	P("card: %s\n", !test ? "refused (only test networks, MCC 001 and 999)" : !good ? "refused (malformed)" : lte_netif_set_sim(&sim) == ESP_OK ? "ready" : "refused (off first)");
@@ -107,7 +107,7 @@ static void cmd_off(void)
 	heap();
 }
 
-/* signin <SSB MHz> [step] [PCI]: online, and it stays so by itself until `off`. */
+/* signin [SSB MHz] [step] [PCI]: online (no MHz, or 0: the phone finds the cell itself), and it stays so by itself until `off`. */
 static void cmd_signin(int32_t khz, int step, int pci)
 {
 	struct lte_netif_config config = LTE_NETIF_CONFIG_DEFAULT();
@@ -214,8 +214,8 @@ static bool run(char **w, int n)
 {
 	const char *const c = w[0];
 	if ((!strcmp(c, "nr") && n <= 2) || (!strcmp(c, "sib1") && n >= 2)) on ? (void)P("off first\n") : cmd_look(w, n);
-	else if (!strcmp(c, "card") && n == 4) cmd_card(w);
-	else if (!strcmp(c, "signin") && n >= 2) cmd_signin(khz_of(w[1]), n > 2 ? atoi(w[2]) : CONFIG_LTE_NETIF_TX_GAIN, n > 3 ? atoi(w[3]) : -1);
+	else if (!strcmp(c, "card") && n >= 4) cmd_card(w, n);
+	else if (!strcmp(c, "signin")) cmd_signin(n > 1 ? khz_of(w[1]) : 0, n > 2 ? atoi(w[2]) : CONFIG_LTE_NETIF_TX_GAIN, n > 3 ? atoi(w[3]) : -1);
 	else if (!strcmp(c, "off")) cmd_off();
 	else if (!strcmp(c, "wait") && n == 2) vTaskDelay(pdMS_TO_TICKS(1000U * (unsigned)atoi(w[1])));	/* quiet, for scripts */
 	else if (!strcmp(c, "ping") && n >= 2) cmd_ping((unsigned)atoi(w[1]), n > 2 ? w[2] : NULL);

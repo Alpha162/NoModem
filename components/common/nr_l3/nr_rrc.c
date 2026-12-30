@@ -237,9 +237,11 @@ struct sib1_walk {
 	struct nr_bwp *bwp;
 	int *carrier, *prbs, offset;
 	struct nr_time *time, *next;
-	unsigned nets, spaces, coreset;	/* a bit for each space: not on CORESET 0 */
+	struct nr_net spare;		/* for more than there is room for */
+	int first;			/* network of the entry at hand */
+	unsigned spaces, coreset;	/* a bit for each space: not on CORESET 0 */
 	uint8_t space[4];
-	bool ours, bad;
+	bool ours, bad, digits;		/* digits: this network has a country code of its own, else the one before it counts */
 };
 
 /* 38.214 5.1.2.1: first symbol and length in one number */
@@ -261,7 +263,7 @@ struct dedicated {
 	struct nr_space *s;
 	struct nr_pucch *p;
 	struct nr_report *report;
-	uint8_t level, pucch_set, srs, requests;
+	uint8_t level, pucch_set, srs, requests, sets;
 	bool periodic;
 	struct nr_dmrs other_m;		/* the common parts of further bandwidth parts have such fields too */
 	struct nr_time other_time[NR_TIMES];
@@ -418,6 +420,9 @@ static void ded_hit(struct walk *w, unsigned tag, unsigned v)
 	case NR_T_SRS_ONE: x->srs++; break;
 	case NR_T_SRS_USAGE: if (v == 1 || v == 2) d->pusch.srs = x->srs; break;
 	case NR_T_SRS_PORTS: if (1U << v > d->pusch.srs_ports) d->pusch.srs_ports = (uint8_t)(1U << v); break;
+	case NR_T_U_POWER: x->sets = 0; break;
+	case NR_T_U_P0: if (!x->sets++) d->pusch.power = true, d->pusch.p0 = (int8_t)((int)v - 16), d->pusch.alpha = 10; break;	/* the first set counts */
+	case NR_T_U_ALPHA: if (x->sets == 1) d->pusch.alpha = v ? (uint8_t)(v + 3) : 0; break;
 	case NR_T_CSI: x->csi = v; if (!v) d->reports = d->csi_request = 0; break;
 	case NR_T_CSI_PORTS: if (x->csi && v < 4 && 1U << v > d->csi_ports) d->csi_ports = (uint8_t)(1U << v); break;
 	case NR_T_CSI_SSBS: d->csi_ssbs = (uint8_t)v; break;
@@ -450,15 +455,20 @@ static void sib1_hit(struct walk *w, unsigned tag, unsigned v)
 	static const uint8_t window[8] = {1, 2, 4, 8, 10, 20, 40, 80};
 	struct sib1_walk *x = w->sib1;
 	struct nr_sib1 *s = x->s;
-	const bool first = x->nets == 1 && s->networks == 1;	/* the first network is ours */
+	struct nr_net *const net = s->networks > NR_NETS ? &x->spare : &s->net[s->networks ? s->networks - 1 : 0];
 	switch (tag) {
-	case NR_T_SIB_NET: x->nets++; break;
-	case NR_T_SIB_PLMN: if (!s->networks++) s->mcc = -1; break;
-	case NR_T_SIB_MCC: if (first) s->mcc = 10 * (s->mcc < 0 ? 0 : s->mcc) + (int)v; break;
-	case NR_T_SIB_MNC: if (first) s->mnc_digits = (int)v; break;
-	case NR_T_SIB_DIGIT: if (first) s->mnc = 10 * s->mnc + (int)v; break;
-	case NR_T_SIB_TAC: if (x->nets == 1) s->tac = v; break;
-	case NR_T_SIB_RESERVED: if (x->nets == 1) s->reserved = !v; break;
+	case NR_T_SIB_NET: x->first = s->networks; break;
+	case NR_T_SIB_PLMN: if (++s->networks > 1 && s->networks <= NR_NETS) net[1].mcc = net->mcc; x->digits = false; break;
+	case NR_T_SIB_MCC: net->mcc = 10 * (x->digits ? net->mcc : 0) + (int)v, x->digits = true; break;
+	case NR_T_SIB_MNC: net->mnc_digits = (int)v, net->mnc = 0; break;
+	case NR_T_SIB_DIGIT: net->mnc = 10 * net->mnc + (int)v; break;
+	case NR_T_SIB_TAC: for (int i = x->first; i < s->networks && i < NR_NETS; i++) s->net[i].tac = v; break;
+	case NR_T_SIB_RESERVED: for (int i = x->first; i < s->networks && i < NR_NETS; i++) s->net[i].reserved = !v; break;
+	case NR_T_SIB_OTHER: s->other = true; break;
+	case NR_T_SIB_SSB_DBM: s->ssb_dbm = (int)v - 60; break;
+	case NR_T_SIB_PREAMBLE_DBM: s->preamble_dbm = (int)v - 202; break;
+	case NR_T_SIB_MSG3_DB: s->msg3_db = 2 * ((int)v - 1); break;
+	case NR_T_SIB_GRANT_DBM: s->grant_dbm = (int)v - 202; break;
 	case NR_T_SIB_DOWN: x->bwp = &s->down, x->carrier = &s->carrier, x->prbs = &s->carrier_prbs; break;
 	case NR_T_SIB_UP: x->bwp = &s->up, x->carrier = &s->up_carrier, x->prbs = &s->up_prbs; break;
 	case NR_T_SIB_POINT_A: s->point_a = (int)v; break;
@@ -502,6 +512,11 @@ static void sib1_hit(struct walk *w, unsigned tag, unsigned v)
 	}
 }
 
+void nr_sib1_choose(struct nr_sib1 *s, int i)
+{
+	s->mcc = s->net[i].mcc, s->mnc = s->net[i].mnc, s->mnc_digits = s->net[i].mnc_digits, s->tac = s->net[i].tac, s->reserved = s->net[i].reserved;
+}
+
 int nr_sib1_parse(const uint8_t *data, size_t bytes, struct nr_sib1 *s)
 {
 	struct sib1_walk x = {.s = s};
@@ -509,6 +524,7 @@ int nr_sib1_parse(const uint8_t *data, size_t bytes, struct nr_sib1 *s)
 	memset(s, 0, sizeof(*s));
 	if (rrc_read(&w.in, 2) != 1) return -1;	/* c1, SIB1 */
 	(void)describe(&w, nr_asn + NR_ASN_SIB1 - described, 0);
+	nr_sib1_choose(s, 0);
 	return x.bad || !s->down.prbs || w.in.truncated ? -1 : 0;
 }
 

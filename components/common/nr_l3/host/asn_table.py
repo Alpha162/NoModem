@@ -11,7 +11,7 @@ ROOTS = {'SETUP': 'RRCSetup-IEs', 'SETUP_COMPLETE': 'RRCSetupComplete-IEs', 'SMC
 STOP = {'RRCSetup-IEs': 'masterCellGroup', 'RRCSetupComplete-IEs': 'ng-5G-S-TMSI-Value', 'SecurityModeCommand-IEs': 'securityConfigSMC',  # the last field read
         'RRCReconfiguration-v1530-IEs': 'dedicatedNAS-MessageList', 'UECapabilityEnquiry-IEs': 'ue-CapabilityRAT-RequestList',
         'DLInformationTransfer-IEs': 'dedicatedNAS-Message', 'ULInformationTransfer-IEs': 'dedicatedNAS-Message', 'RRCRelease-IEs': 'suspendConfig',
-        'CellGroupConfig': 'spCellConfig', 'SpCellConfig': 'spCellConfigDedicated', 'ServingCellConfig': 'csi-MeasConfig', 'CSI-MeasConfig': 'reportTriggerSize', 'Paging': 'pagingRecordList', 'SIB1': 'servingCellConfigCommon', 'ServingCellConfigCommonSIB': 'tdd-UL-DL-ConfigurationCommon'}
+        'CellGroupConfig': 'spCellConfig', 'SpCellConfig': 'spCellConfigDedicated', 'ServingCellConfig': 'csi-MeasConfig', 'CSI-MeasConfig': 'reportTriggerSize', 'Paging': 'pagingRecordList', 'SIB1': 'servingCellConfigCommon', 'ServingCellConfigCommonSIB': 'ss-PBCH-BlockPower'}
 if '--all' in sys.argv:  # as far as srsRAN's Release 15 goes
     STOP = {'RRCSetup-IEs': 'lateNonCriticalExtension', 'RRCSetupComplete-IEs': 'lateNonCriticalExtension', 'DLInformationTransfer-IEs': 'lateNonCriticalExtension',
             'ULInformationTransfer-IEs': 'lateNonCriticalExtension', 'RRCReconfiguration-v1560-IEs': 'sk-Counter', 'RRCRelease-v1540-IEs': 'waitTime'}
@@ -80,6 +80,8 @@ RACH-ConfigGeneric.ra-ResponseWindow=SIB_WINDOW RACH-ConfigCommon.totalNumberOfR
 RACH-ConfigCommon.ssb-perRACH-OccasionAndCB-PreamblesPerSSB.one=SIB_CB RACH-ConfigCommon.ra-ContentionResolutionTimer=SIB_CONTENTION RACH-ConfigCommon.prach-RootSequenceIndex=SIB_SHORT
 RACH-ConfigCommon.prach-RootSequenceIndex.l839=SIB_ROOT RACH-ConfigCommon.restrictedSetConfig=SIB_FDM RACH-ConfigCommon.msg3-transformPrecoder=SIB_DFT PUCCH-ConfigCommon.pucch-ResourceCommon=SIB_PUCCH
 PUCCH-ConfigCommon.pucch-GroupHopping=SIB_HOPPING PUCCH-ConfigCommon.hoppingId=SIB_HOP_ID BWP-DownlinkCommon.pdcch-ConfigCommon=SIB_PDCCH PDCCH-ConfigCommon.commonControlResourceSet=SIB_BAD
+CellAccessRelatedInfo.cellReservedForOtherUse=SIB_OTHER ServingCellConfigCommonSIB.ss-PBCH-BlockPower=SIB_SSB_DBM RACH-ConfigGeneric.preambleReceivedTargetPower=SIB_PREAMBLE_DBM
+PUSCH-ConfigCommon.msg3-DeltaPreamble=SIB_MSG3_DB PUSCH-ConfigCommon.p0-NominalWithGrant=SIB_GRANT_DBM P0-PUSCH-AlphaSet.p0=U_P0 P0-PUSCH-AlphaSet.alpha=U_ALPHA PUSCH-PowerControl.p0-AlphaSets=U_POWER
 PCCH-Config.defaultPagingCycle=SIB_PAGE_CYCLE PCCH-Config.nAndPagingFrameOffset=SIB_PAGE_FRAMES PCCH-Config.nAndPagingFrameOffset.*=SIB_PAGE_OFFSET'''
 TAGS = dict(t.split('=') for t in TAGS.split())
 

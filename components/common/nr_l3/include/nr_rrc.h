@@ -116,6 +116,9 @@ struct nr_ded {
 		struct nr_time time[NR_TIMES];
 		int8_t tx;		/* -1: one antenna, 0: codebook, 1: non-codebook */
 		int8_t dft;		/* transform precoder: 0, 1; -1: as SIB1 (msg3-transformPrecoder) */
+		bool power;		/* the power has numbers of its own: */
+		int8_t p0;		/* dB more than SIB1 says, */
+		uint8_t alpha;		/* and tenths of the way's loss to make up for */
 		uint8_t rank, allocation, mcs_table;
 		bool hopping, beta_dynamic;	/* DCI 0_1 has the beta offset field */
 		uint8_t beta[7];	/* index: ACK up to 2, up to 11, more bits; CSI part 1 up to 11, more; part 2 the same (dynamic: the last set) */

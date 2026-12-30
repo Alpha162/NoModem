@@ -29,7 +29,7 @@ lte_ue_err_t lte_ue_load_sim(lte_ue_t *ue, const struct lte_ue_sim *sim)
 	if (digits < 6 || digits >= sizeof(sim->imsi) || strspn(sim->imsi, "0123456789") != digits) {
 		return LTE_UE_ERR_INVALID_ARGUMENT;
 	}
-	struct s3_softsim_profile profile = {0};
+	struct s3_softsim_profile profile = {.classes = sim->classes};
 	memcpy(profile.imsi, sim->imsi, digits);
 	memcpy(profile.key, sim->k, sizeof(profile.key));
 	memcpy(profile.opc, sim->opc, sizeof(profile.opc));

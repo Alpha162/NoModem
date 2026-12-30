@@ -468,8 +468,9 @@ int nr_link_tx(struct nr_link *l, uint8_t *mac, size_t size, uint32_t now)
 {
 	const size_t end = l->net ? size : size - 2;	/* the phone's buffer report */
 	size_t at = 0;
-	if (l->headroom_ms && (int32_t)(now - l->headroom_at) >= 0 && end > 12) {	/* 38.321 6.1.3.8: some 3 dB left, of 23 dBm: no more blocks at once, please */
-		mac[at++] = headroom, mac[at++] = 36, mac[at++] = 52;
+	if (l->headroom_ms && (int32_t)(now - l->headroom_at) >= 0 && end > 12) {	/* 38.321 6.1.3.8, 38.133 chapter 10.1, tables 17.1-1 and 18.1-1 */
+		const int left = l->headroom_db, most = l->most_dbm + 30, index = left < 22 ? left + 33 : 55 + (left - 22) / 2;
+		mac[at++] = headroom, mac[at++] = (uint8_t)(index < 0 ? 0 : index > 63 ? 63 : index), mac[at++] = (uint8_t)(most < 0 ? 0 : most > 63 ? 63 : most);
 		l->headroom_at = now + (l->headroom_ms == 0xffff ? INT32_MAX : l->headroom_ms);
 	}
 	for (unsigned rb = 0; rb < NR_BEARERS; rb++) {

@@ -29,6 +29,8 @@ void nr_access(struct nr_air *l, struct nr_access *a);
 
 /* For the connection after it (nr_connect.c): when a frame for slot n starts; the staged banks sent then with the LO at mhz, the receiver
  * back afterwards (-ETIME: too late, nothing was sent); the LO for a block (up_lo_mhz or 7 MHz beside it). */
+/* What the sender gives at a step, dBm: 14 at step 17, measured on the 5G cell (12, its slots 2 dB softer), 1.75 a step. */
+static inline float nr_send_dbm(int step) { return 14.0f - 1.75f * (float)(17 - step); }
 uint32_t nr_send_cycle(const struct nr_air *l, int n, int advance);
 int nr_send(const struct nr_air *l, int mhz, const size_t counts[3], uint32_t at);
 void nr_answer_for(const struct nr_air *l);	/* nr_radio_answer for this cell: a yes on SIB1's places */

@@ -23,7 +23,7 @@ menu "LTE cell and board"
 
     config LTE_CELL_DL_MHZ
         int "Cell: downlink frequency (MHz)"
-        default 0 if LTE_CELL_20MHZ
+        default 0 if LTE_CELL_20MHZ || LTE_RADIO_5G
         default 2140
         help
             10 MHz: the one cell of this build (FDD). The defaults are a made-up example cell; yours:

@@ -2,6 +2,8 @@
 /* 38.213 section 13 (tables 13-1 and 13-11) and 8.1, 38.211 5.3.2, 38.321 5.1.3 (nr_camp.h). */
 #include "nr_camp.h"
 
+#include <math.h>
+
 int nr_camp_ssb(struct nr_camp *c)
 {
 	static const uint8_t first_slot[8] = {0, 0, 2, 2, 5, 5, 7, 7};
@@ -42,19 +44,36 @@ static bool place(const struct nr_ded *d, int id, struct nr_place *to)
 	return false;
 }
 
-/* A report's place and its bits (38.212 6.3.1.1.2); left out if it is of a kind not known here. What it says is always the same: rank 1, the first precoder, a
- * quality at which the cell sends QPSK, all this phone reads; an SSB at -80 dBm. */
+/* A report's place and its bits (38.212 6.3.1.1.2); left out if it is of a kind not known here. Always rank 1 and the first precoder: one antenna. */
 static void periodic(const struct nr_ded *d, const struct nr_report *r, struct nr_periodic *o)
 {
-	enum { quality = 4, power = 77 };
 	const int rank = d->csi_ports == 2 && r->ranks != 1, beam = d->csi_ssbs > 1 ? 32 - __builtin_clz(d->csi_ssbs - 1U) : 0;
-	const int before = r->what == 6 ? beam : rank + (r->what == 1 && d->csi_ports == 2 ? 2 : 0), width = r->what == 6 ? 7 : 4, value = r->what == 6 ? power : quality;
+	const int before = r->what == 6 ? beam : rank + (r->what == 1 && d->csi_ports == 2 ? 2 : 0), width = r->what == 6 ? 7 : 4;
 	for (int i = 0; i < d->pucchs && (r->what == 6 || ((r->what == 1 || r->what == 4) && d->csi_ports < 3)); i++) {
 		const struct nr_pucch *p = &d->pucch[i];
 		if (p->id != r->resource || p->format != 2 || p->hop) continue;
-		*o = (struct nr_periodic){r->every, r->offset, before + width, 0, (uint8_t)p->prb, p->prbs, p->start, p->symbols};
-		for (int k = 0; k < width; k++) o->value |= (uint16_t)((value >> (width - 1 - k) & 1) << (before + k));
+		*o = (struct nr_periodic){r->every, r->offset, (uint8_t)before, (uint8_t)(before + width), r->what == 6, (uint8_t)p->prb, p->prbs, p->start, p->symbols};
 	}
+}
+
+uint16_t nr_camp_report(const struct nr_periodic *r, float noise_db, float dbm, int ssb)
+{
+	/* The least signal for quality 2 to 6 (38.214 table 5.2.2.1-2) with one block in ten lost, 2 dB of them for this receiver. 6 is the last with QPSK, and nothing
+	 * above that is read here, however good the signal. */
+	static const float least[] = {-2.7f, -0.3f, 2.2f, 4.4f, 6.3f};
+	unsigned value = 1, bits = 0;
+	if (r->power) value = dbm < -156 ? 0 : dbm > -31 ? 126 : (unsigned)(dbm + 157.0f);	/* 38.133 chapter 10.1, table 6.1-1 */
+	else while (value < 6 && noise_db >= least[value - 1]) value++;
+	if (r->power && ssb < 1 << r->before) value |= (unsigned)ssb << (r->bits - r->before);
+	for (int k = 0; k < r->bits; k++) bits |= (value >> (r->bits - 1 - k) & 1) << k;
+	return (uint16_t)bits;
+}
+
+float nr_camp_power(const struct nr_camp *c, const struct nr_ded *d, int prbs, float dbm)
+{
+	const struct nr_sib1 *s = &c->sib;
+	const float target = d->pusch.power ? (float)(s->grant_dbm + d->pusch.p0) : (float)(s->preamble_dbm + s->msg3_db), part = d->pusch.power ? (float)d->pusch.alpha / 10.0f : 1.0f;
+	return target + 10.0f * log10f((float)prbs) + part * ((float)s->ssb_dbm - dbm);
 }
 
 int nr_camp_own(const struct nr_ded *d, struct nr_own *o)

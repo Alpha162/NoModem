@@ -47,7 +47,8 @@ static void report(struct nr_connection *c, int n, const struct nr_periodic *r)
 	const struct nr_ded *d = &c->ue->ded;
 	const struct nr_pusch p = {.report = true, .pci = l->camp.pci, .slot = n % 10, .prb = r->prb, .prbs = r->prbs, .symbol = r->symbol, .symbols = r->symbols, .tbs = r->bits,
 				   .base = s->up_carrier + s->up.prb, .rnti = c->crnti, .data = d->pusch.id + 1, .pilots = d->pusch.a.id[0] + 1};
-	const uint8_t value[2] = {(uint8_t)(r->value >> 8), (uint8_t)r->value};
+	const uint16_t says = nr_camp_report(r, l->noise_db, l->dbm, l->camp.ssb);
+	const uint8_t value[2] = {(uint8_t)(says >> 8), (uint8_t)says};
 	const int mhz = nr_send_lo(l, &p);
 	size_t counts[3];
 	if (nr_radio_msg3(&p, value, 1000 * mhz, l->camp.up_khz, nr_air_up_hz(l, mhz), counts)) return;
@@ -158,6 +159,8 @@ static void send_block(struct nr_connection *c, int n, const struct nr_dci *d)
 		c->n.odd++, c->n.reports += c->wide && c->look.order.csi;
 		return;
 	}
+	const float most = nr_send_dbm(c->msg3_gain), room = most - nr_camp_power(&l->camp, e, p.prbs, l->dbm);
+	c->ue->link.most_dbm = (int8_t)most, c->ue->link.headroom_db = (int8_t)fmaxf(-40, fminf(60, floorf(room)));
 	if (!again) (void)nr_ue_ul(c->ue, c->up, (size_t)bytes, (uint32_t)n);
 	c->up_any |= bit, c->up_ndi = (uint16_t)((c->up_ndi & ~bit) | (d->ndi ? bit : 0)), c->up_harq = (uint8_t)d->harq, c->up_bytes = bytes;
 	*(again ? &c->n.again : &c->n.orders) += 1;

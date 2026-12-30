@@ -14,6 +14,7 @@ struct nr_camp {
 	/* From the SSB, by the caller: its centre, its MIB. */
 	int32_t ssb_khz;
 	int pci, ssb, kssb, coreset0, ss0, first_pilot;	/* ssb: the block's index */
+	bool barred;
 	/* nr_camp_ssb(): the listening set-up (LO near the middle of CORESET 0) and SIB1's place: this slot of 20 (from
 	 * an even frame on), the second look one slot later. */
 	struct nr_dl_slot rx;
@@ -33,8 +34,12 @@ struct nr_own {
 	int region;			/* its first group of 6 blocks, -1: CORESET 0 */
 	int places, every, offset, tries;	/* of the answers' set, 0: SIB1's; the scheduling request: slots, 0: none */
 	struct nr_place place[9];	/* the set, then the scheduling request's */
-	struct nr_periodic { int every, offset, bits; uint16_t value; uint8_t prb, prbs, symbol, symbols; } report[2];	/* channel reports; every 0: none; the value's first bit is the lowest */
+	struct nr_periodic { int every, offset; uint8_t before, bits; bool power; uint8_t prb, prbs, symbol, symbols; } report[2];	/* channel reports; every 0: none; so many bits before the value, so many in all; power: the SSB's, else the channel's quality */
 };
+/* What a report says now, its first bit the lowest: noise_db, dbm: struct nr_air's; ssb: the block's index. */
+uint16_t nr_camp_report(const struct nr_periodic *r, float noise_db, float dbm, int ssb);
+/* The power the cell wants a block of so many blocks with, in dBm, by how much of its SSB's arrives (38.213 7.1.1; without the cell's single commands). */
+float nr_camp_power(const struct nr_camp *c, const struct nr_ded *d, int prbs, float dbm);
 /* 0, or -1: SIB1's settings go on, which the cell will not like. */
 int nr_camp_own(const struct nr_ded *d, struct nr_own *o);
 /* Where orders come: on 48 blocks from the initial bandwidth part's group of 6 `first` on; -1: on CORESET 0. */

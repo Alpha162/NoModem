@@ -207,6 +207,8 @@ int nr_dl_control(const struct nr_dl_slot *s, uint16_t rnti, enum nr_kind kind, 
 		if (differs) continue;
 		memset(d, 0, sizeof(*d));
 		d->cce = tries[t][0], d->cces = cces, d->strength = sum / (t ? 72.0f : 144.0f);
+		const float full = (float)(32 << s->shift) * 512.0f;
+		d->level = (there[0] + there[1]) / ((t ? 72.0f : 144.0f) * full * full);
 		memcpy(d->bits, u, (size_t)size);
 		read_dci(s, kind, d);
 		return 1;
