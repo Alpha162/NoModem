@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* The timetable of a 3G cell on ONE board, mouth and ear by turns; the same numbers for the cell, our phone's receiver and its sender.
+/* The timetable of a 3G cell on ONE board, mouth and ear by turns; for the cell and its tests.
  *
  * Twice in each half period (8 frames) the cell may fall silent, listen at the uplink frequency and send on with its frame count unbroken. It cannot
  * answer a knock (random access preamble) it has just heard: the answer is due 12,800 chips after the knock's start. So it HEARS the knock of one
@@ -48,36 +48,9 @@ static inline int turns_clear(unsigned sfn) { return !(sfn >> 5 & 3U); }
 /* Is a knock heard in the silence of this frame (2 or 10 of a period) answered? Not before type 7 in a clear cycle. */
 static inline int turns_answered(unsigned sfn) { return !(turns_clear(sfn) && !(sfn & 24U)); }
 
-/* For the phone's receiver. period: frames, 0: a cell that never is silent. May the cell be silent at this chip of the frame with this SFN? From the
- * first silence's begin to the second's end: the phone does not know if a message comes. */
-static inline int turns_at(unsigned period, unsigned sfn, int chip)
-{
-	const int c = period ? (int)(sfn % period) * 38400 + chip : 0;
-
-	return c >= TURNS_FROM && c < TURNS_TO2;
-}
-/* ... in a busy cell's second pair of silences: such a slot is read, and nothing is followed in it. */
-static inline int turns_maybe(unsigned period, unsigned sfn, int chip)
-{
-	const int c = period ? (int)(sfn % period) * 38400 + chip - (int)period * 19200 : -1;
-
-	return !turns_clear(sfn) && ((c >= TURNS_FROM && c < TURNS_TO) || (c >= TURNS_FROM2 && c < TURNS_TO2));
-}
-/* For most of slot `slot` of that frame? */
-static inline int turns_silent(unsigned period, unsigned sfn, int slot) { return turns_at(period, sfn, 2560 * slot + 1280); }
-
 /* For the cell: a phone that has just sent may be back in frame 8. No S-CCPCH block for a phone in these frames; */
 static inline int turns_dark(unsigned sfn) { return sfn % TURNS_PERIOD >= 2 && sfn % TURNS_PERIOD < TURNS_HALF; }
 /* and a paging occasion (25.304 8.3: the PICH frame's SFN = IMSI mod 128; its indicator begins 7680 chips before that frame, the block is in the
  * frame after) that a silence would hit is held 8 frames later. */
 static inline unsigned turns_page(unsigned sfn) { return sfn % TURNS_PERIOD >= 1 && sfn % TURNS_PERIOD < TURNS_HALF ? sfn + 8 : sfn; }
-
-/* The period a master block's BCH block names (its 246 bits, a bit a byte); 0: none. */
-static inline unsigned turns_period(const uint8_t *bits)
-{
-	unsigned v = 0;
-
-	for (int i = 0; i < 16; i++) v = v << 1 | (bits[TURNS_MARK_AT + i] & 1U);
-	return v >> 4 == TURNS_MARK && (v & 15U) >= 4 && (v & 15U) <= 12 ? 1U << (v & 15U) : 0;
-}
 #endif

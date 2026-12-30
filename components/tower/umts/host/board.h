@@ -64,6 +64,7 @@ static inline int esp_reset_reason(void) { return ESP_RST_SW; }
 static inline void esp_phy_disable(int modem) { (void)modem; }
 void esp_restart(void);
 void esp_fill_random(void *to, size_t n);
+#define sdr_random_fill esp_fill_random
 typedef void *temperature_sensor_handle_t;
 typedef int temperature_sensor_config_t;
 #define TEMPERATURE_SENSOR_CONFIG_DEFAULT(low, high) 0

@@ -10,10 +10,12 @@
 #include "umts_rrc.h"
 #include "wcdma_dl.h"
 
-enum { BANK = 16000, LATE = 3 /* chips the phone is late */, CALL = 300, CALL_END = 550 /* frames */, STEP = 3 /* messages: one in so many 80 ms */, MESSAGES = TX_BANKS - TURNS_ANSWER / 1536 };
+enum { BANK = 16000, LATE = 3 /* chips the phone is late */, CALL = 300, CALL_END = 550 /* frames */, STEP = 3 /* messages: one in so many 80 ms */, MESSAGES = 64 };
 static struct wcdma_dl cell;
 static struct wcdma_prach code;
 static struct umts_burst burst;
+/* The random access channel as wcdma_sysinfo.c describes it */
+static const struct umts_rach rach = {.c = {.t = {{.frames = 2, .crc = 16, .rate = 2, .tfs = 1, .rm = 150, .bits = {168}}, {.frames = 1, .rm = 256}, {.frames = 1, .rm = 256}, {.frames = 1, .rm = 256}}, .tfcs = 1, .sf = 64}, .gain = {{11, 15}}, .late = WCDMA_AICH_TIMING};
 static uint32_t bank[16384] __attribute__((aligned(16))), up[BANK + 16];
 
 static uint64_t samples(uint64_t chip) { return (chip * 125 + 11) / 12; }
@@ -99,12 +101,12 @@ static void generator(void *arg)
 		if (k % (8 * WCDMA_FRAME_BANKS) == 0 && f >= 80 && f / 8 % STEP == 0 && (f + 8 < CALL || f > CALL_END + 30)) {
 			uint8_t b[21];
 			for (int i = 0; i < 21; i++) b[i] = (uint8_t)(rand() >> 7);
-			umts_burst_init(&burst, &code, WCDMA_RACH_SIGNATURE, b, 0, 0);
+			umts_burst_init(&burst, &code, &rach, WCDMA_RACH_SIGNATURE, 0, b, 0, 0);
 			burst_at = zero + samples((uint64_t)f * WCDMA_FRAME + 2 * WCDMA_FRAME + 33280 + LATE), on = 0;
 			expect('r', b, 21);
 		}
 		for (; on >= 0 && on < MESSAGES && burst_at + (uint64_t)on * BANK < t + BANK; on++)
-			if (umts_burst_bank(&burst, (unsigned)on + TURNS_ANSWER / 1536, up)) wave_put(WAVE_UP, burst_at + (uint64_t)on * BANK, up, BANK);	/* the second knock and the message */
+			if (umts_burst_bank(&burst, (unsigned)on, up)) wave_put(WAVE_UP, burst_at + (uint64_t)on * BANK, up, BANK);	/* a knock and its message */
 		if (t + BANK > call_from && t < call_to) {
 			const uint64_t from = t > call_from ? t : call_from, to = t + BANK < call_to ? t + BANK : call_to;
 			channel(from - call_from, (unsigned)(to - from), up);
@@ -127,13 +129,15 @@ static void pair(void *arg)
 		for (int i = 0; i < 2; i++) {
 			uint8_t b[21];
 			for (int k = 0; k < 21; k++) b[k] = (uint8_t)(rand() >> 7);
-			umts_burst_init(&two[i], &code, i ? TURNS_OWN : WCDMA_RACH_SIGNATURE, b, 0, i ? 0 : 600);
+			umts_burst_init(&two[i], &code, &rach, i ? TURNS_OWN : WCDMA_RACH_SIGNATURE, 0, b, 0, i ? 0 : 600);
 		}
 		const uint64_t at = zero + samples((uint64_t)f * WCDMA_FRAME + TURNS_KNOCK + LATE);
 		while (esp_timer_get_time() * 40 < (int64_t)at - 40000) sdr_sleep_us(200);
-		for (unsigned k = 0; k < TX_BANKS; k++) {
-			const bool on = umts_burst_bank(&two[0], k, w[0]);
-			(void)umts_burst_bank(&two[1], k, w[1]);
+		enum { AGAIN = TURNS_ANSWER / 1536 };			/* banks from the first knock to the one that is answered */
+		for (unsigned k = 0; k < AGAIN + MESSAGES; k++) {
+			for (int i = 0; i < 2; i++) two[i].to = k < AGAIN ? WCDMA_PRE : two[i].last;
+			const bool on = umts_burst_bank(&two[0], k < AGAIN ? k : k - AGAIN, w[0]);
+			(void)umts_burst_bank(&two[1], k < AGAIN ? k : k - AGAIN, w[1]);
 			for (int s = 0; s < BANK && on; s++) {
 				const uint32_t a = w[0][s], b = s < 10 ? 0 : w[1][s - 10];		/* (a chip later; its first is lost) */
 				up[s] = esp_sdr_tx_word((int16_t)(((int32_t)(a << 22) >> 22) + lrintf(weak * (float)((int32_t)(b << 22) >> 22))), (int16_t)(((int32_t)(a << 12) >> 22) + lrintf(weak * (float)((int32_t)(b << 12) >> 22))));
