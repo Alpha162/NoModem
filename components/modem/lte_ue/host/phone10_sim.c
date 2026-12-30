@@ -358,7 +358,7 @@ static void child(unsigned seed)
 		res->tries++;
 		sent = answers = 0;
 		const lte_ue_err_t err = lte_ue_hold(ue, &tower, &hold);
-		res->broken += crashed && challenges;	/* the session was not kept */
+		res->broken += crashed && challenges;	/* the session was not kept: new keys */
 		if (cfg.crash && !crashed && answers >= 3) crashed = s3_softsim_recall(true), told = false, challenges = 0;
 		if (long_s && up_at) {	/* the first link only */
 			res->link_ms = (unsigned)((now - up_at) / MS);
@@ -428,7 +428,7 @@ int main(int argc, char **argv)
 		const unsigned crashed = fork_runs(r, runs, seed0);
 		unsigned answered = 0, attached = 0, tries = 0, late = 0;
 		double drift = 0, hz = 0;
-		unsigned packets = ~0U, longest = 0, reused = 0, links = 0;
+		unsigned packets = ~0U, longest = 0, reused = 0, links = 0, anew = 0;
 		for (unsigned i = 0; i < runs; i++) {
 			answered += r[i].answered;
 			attached += r[i].attached;
@@ -436,7 +436,8 @@ int main(int argc, char **argv)
 			late += r[i].late_ul;
 			packets = MIN(packets, r[i].packets);	/* of the worst run */
 			longest = MAX(longest, r[i].link_s);
-			reused += r[i].reused + r[i].broken;
+			reused += r[i].reused;
+			anew += r[i].broken != 0;
 			links += r[i].links;
 			if (fabs(r[i].drift) > fabs(drift)) drift = r[i].drift;
 			if (fabs(r[i].cfo) > fabs(hz)) hz = r[i].cfo;
@@ -449,12 +450,13 @@ int main(int argc, char **argv)
 		unsigned lasted = 0;	/* links that lived as long as they were wanted */
 		for (unsigned i = 0; i < runs; i++) lasted += r[i].link_s + 5 >= long_s;
 		if (warm_link) printf("  %u links of 3 minutes\n", lasted), long_s = l, pings = p;
-		const bool ok = !crashed && !reused && (!warm_link || lasted * 100 >= cfg.min_ok * runs) && (cfg.tower || cfg.release || cfg.crash || data || cfg.texts || rel_state >= 0 ? answered : attached) * 100 >= cfg.min_ok * runs &&
+		const bool ok = !crashed && !reused && anew * 10 <= runs /* after a crash; a cell that stays silent six times: a new sign-in */ && (!warm_link || lasted * 100 >= cfg.min_ok * runs) && (cfg.tower || cfg.release || cfg.crash || data || cfg.texts || rel_state >= 0 ? answered : attached) * 100 >= cfg.min_ok * runs &&
 				(!cfg.release || rel_state >= 0 || links <= runs + runs / (cfg.texts ? 2 : 4));	/* back with the address it had */
 		failed += !ok;
 		printf("%-36s %4u/%-3u %3u/%-3u %6u/%-6u %6.2f %6.1f us %5.0f Hz %4u late, %u in %u s%s %s", cfg.name, answered, runs, attached, runs,
 		       r[runs / 2].ms, r[runs * 9 / 10].ms, (double)tries / runs, drift, hz, late, packets, longest, reused ? " KEYS MISUSED" : "", ok ? "ok" : "FAIL");
 		if (cfg.release) printf(", %.2f links", (double)links / runs);
+		if (anew) printf(", %u signed in anew", anew);
 		printf(crashed ? " (%u crashed)\n" : "\n", crashed);
 		if (rel_state >= 0 || getenv("ATTACK")) printf("  release in state %d + %u ms: done in %u runs, read by the phone in %u; after the phone read it: %u cipher calls, %u blocks sent; keys of an earlier sign-in used %u times\n", rel_state, rel_ms, at[3], at[4], at[1], at[0], at[2]);
 		if (data) {	/* the links that brought all of it: their time, the rate of the middle one */
