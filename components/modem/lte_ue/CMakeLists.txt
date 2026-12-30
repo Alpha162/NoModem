@@ -9,9 +9,14 @@ if(CONFIG_LTE_CELL_20MHZ)
   set(srcs_20 "lte_ue_20.c" "lte_ue_20_find.c" "${scan}/scan.c" "${scan}/pss.c" "${scan}/sss.c")
 endif()
 
-idf_component_register(SRCS ${srcs_20} "lte_ue_api.c" "lte_ue_access.c" "lte_ue_setup.c" "lte_ue_session.c"
-                            "s3_lte_attach.c" "s3_lte_msg4.c" "s3_lte_dl.c" "s3_lte_nas.c" "s3_lte_up.c"
-                            "s3_softsim.c" "s3_softsim_provision.c"
+# Another radio (LTE_RADIO) brings its own lte_ue_*() and s3_softsim_set(), _clear(), _loaded(), _keep(), _recall().
+set(srcs_4g)
+if(CONFIG_LTE_RADIO_4G)
+  set(srcs_4g ${srcs_20} "lte_ue_api.c" "lte_ue_access.c" "lte_ue_setup.c" "lte_ue_session.c"
+              "s3_lte_attach.c" "s3_lte_msg4.c" "s3_lte_dl.c" "s3_lte_nas.c" "s3_lte_up.c" "s3_softsim_provision.c")
+endif()
+
+idf_component_register(SRCS ${srcs_4g} "lte_ue_text.c" "s3_softsim.c"
                             "${uicc}/utils/ss_profile.c"
                             "${uicc}/src/softsim/milenage/milenage.c"
                             "${uicc}/src/softsim/milenage/milenage_usim.c"

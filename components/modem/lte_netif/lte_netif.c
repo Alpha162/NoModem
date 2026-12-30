@@ -470,9 +470,9 @@ static lte_ue_err_t link_once(lte_ue_t *ue, struct lte_event_connecting *count, 
 
 /* The radio task (lte_netif_start) */
 
-/* Core 1 (IDF's tick work, timer task and boot interrupts are on core 0), 16 KB, priority 23. */
+/* Core 1 (IDF's tick work, timer task and boot interrupts are on core 0), priority 23. */
 #define RADIO_CORE  1
-#define RADIO_STACK 16384U
+#define RADIO_STACK CONFIG_LTE_NETIF_STACK
 #define RADIO_PRIO  (SDR_TASK_PRIO_BASE - SDR_TASK_PRIO_RADIO)
 
 
