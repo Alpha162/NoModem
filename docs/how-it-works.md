@@ -70,6 +70,14 @@ do both at once, so a cell on one board falls silent for some frames, tells phon
 then. The phone has one radio too: it hears its cell all the time while connected, and turns away for the 27 ms of a random access: a knock, the cell's answer, the message.
 With a second board that only listens, the first one never has to stop: that is what a phone call needs.
 
+## NB-IoT
+
+The NB-IoT cell (`apps/nb_cell`) has the 4G cell's core network, channel coding and texts (`components/tower/core`, `enb_code.c`) under a radio side of its own,
+`components/tower/nb`. The carrier is 200 kHz wide: twelve tones, and one of them carries all that a device sends. A device either sends or
+hears, never both, and so does the cell: it falls silent for the 8 to 35 ms in which it has told a device to send, and every 320 ms for the
+knocks of new ones. The signal down is made at 2.5 million values a second and drawn out to the converter's 40 million by straight lines. There is no channel
+for data beside the signalling: each packet travels inside an encrypted message to the core.
+
 ## Where to look in the code
 
 | You want to | Look at |
@@ -81,4 +89,5 @@ With a second board that only listens, the first one never has to stop: that is 
 | See the test cell | `components/tower/enb/` (radio), `components/tower/core/` (sign-in), `apps/cell_tower/main/app_main.c` |
 | See 5G | `components/tower/nr/nr_gnb.h` (cell), `components/modem/nr_ue/include/nr_connect.h` (phone), `components/common/nr_l3/include/` (messages, link, core) |
 | See 3G | `components/tower/umts/` (cell), `components/modem/umts_ue/` (phone), `components/common/umts/include/` (messages, link, core) |
+| See NB-IoT | `components/tower/nb/nb_site.h` (the timetable), `nb_dl.h` (down), `nb_ul.h` (up) |
 | See the radio driver | `components/common/esp_sdr/include/esp_sdr/` |

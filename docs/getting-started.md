@@ -439,6 +439,40 @@ dedicated channel, on which a phone sends and hears at the same time. So **no ph
 channel at once**, as many public networks do. The cell's common channel must have a spreading factor of 64 or more. No UEA2 and UIA2 yet: a cell must accept the
 older UEA1 and UIA1, which every 3G phone has.
 
+## The NB-IoT cell
+
+`apps/nb_cell` is a small NB-IoT test cell: a carrier of its own, 200 kHz wide, at 2140 MHz down and 1950 MHz up (band 1). One board does it all.
+
+> **Shielded lab or licence only**, as for the 4G test cell above: cable first, test devices and test SIMs only.
+
+Run the scanner once on the board first: the cell uses the crystal value it stores, and does not start without one. Then:
+
+```sh
+cd apps/nb_cell
+export NB_CELL_LAB=1                         # transmit allowed: lab only; before the first set-target, in a new build folder
+idf.py set-target esp32s3
+idf.py -p <port> build flash
+```
+
+Let the PC take the port, from the repository root: `python3 scripts/lab/internet.py <port>`. What you type there goes to the cell. Start it with
+one line, up to three cards of one test network (001 or 999) on it:
+
+```
+s <seconds> <power step, 0 to 17> <barred, 0 or 1> <receiver gain, 0 to 90> <IMSI> <K, 32 hex digits> <OPc, 32 hex digits>
+```
+
+Over our cable, step 8 and gain 70 were right: the device read -84 dBm. Start with less power.
+
+| Type | What |
+|---|---|
+| `t 99910001 Hello` | A text to the first card's device, also when it rests; `99910002` is the second card's. A device's texts to `15550100` appear here |
+| `p 5` | The cell pings the connected device every 5 seconds; `p 0` ends it. The answers are counted in the line that comes every 5 seconds |
+| any other key | The cell falls silent at once |
+
+All data goes the way that every NB-IoT device must know: inside the signalling messages, encrypted ("control plane"). So it is slow: a ping takes
+0.3 s, and packets have 576 bytes at most. After 20 quiet seconds the cell lets the device go; it comes back by itself, or when the cell calls it.
+The device must allow NB-IoT in band 1 and a cell without a second one beside it ("standalone").
+
 ## Tests on a PC
 
 They need no board and send nothing. Linux, a C compiler with 32-bit support (`gcc-multilib`); with `tshark` and Python's
@@ -454,6 +488,7 @@ They need no board and send nothing. Linux, a C compiler with 32-bit support (`g
 | `components/modem/nr_ue/host/run.sh` | The 5G phone's access and sign-in against the cell's code, then minutes of its life: rest, texts, lost cells |
 | `components/common/umts/host/run.sh` | 3G ciphers against published values, messages, phone and cell against each other |
 | `components/tower/umts/host/run.sh` | The 3G apps themselves, each a process, over a made-up cable |
+| `components/tower/nb/host/run.sh` | The NB-IoT cell: signals up and down, messages; with Python's `numpy` and `pycrate` a made-up device signs in, rests, pings and texts, with lost blocks too. Given a folder with srsRAN 4G's source and build, that judges the signals down |
 
 The checks on GitHub run these. Four more are optional and not run there: `components/common/nr/host/run.sh` needs recordings
 of 5G cells and `components/tower/nr/host/run.sh` srsRAN 4G's source and build (it judges the 5G cell's signals), as does

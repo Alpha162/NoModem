@@ -36,21 +36,24 @@ from the operator and talks to the internet, with the same standard and the same
 
 ## Progress
 
-**🎯 The target: 100 % in all six columns.** Then one $5 chip can sign in, go online, text and call on 3G, 4G and 5G, as the
+**🎯 The target: 100 % in every column.** Then one $5 chip can sign in, go online, text and call on 3G, 4G and 5G, as the
 phone and as the cell. This is where it stands today:
 
-| | 3G phone | 3G cell | 4G phone | 4G cell | 5G phone | 5G cell |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|
-| **Find the network** | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Sign in with a SIM** | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
-| **Get data** | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
-| **SMS (send, receive)** | 🟡 | ✅ | 🟡 | ✅ | 🟡 | ✅ |
-| **Phone call** | – | 🟡 | ⬜ | ⬜ | ⬜ | ⬜ |
-| **All features** | **0 %** | **67 %** | **85 %** | **79 %** | **14 %** | **80 %** |
+| | 3G phone | 3G cell | 4G phone | 4G cell | 5G phone | 5G cell | NB-IoT phone | NB-IoT cell | DECT phone | DECT cell |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **Find the network** | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ | ⬜ | ⬜ |
+| **Sign in with a SIM** | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ⬜ | ✅ | – | – |
+| **Get data** | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ⬜ | ✅ | ⬜ | ⬜ |
+| **SMS (send, receive)** | 🟡 | ✅ | 🟡 | ✅ | 🟡 | ✅ | ⬜ | ✅ | – | – |
+| **Phone call** | – | 🟡 | ⬜ | ⬜ | ⬜ | ⬜ | – | – | – | – |
+| **All features** | **0 %** | **67 %** | **85 %** | **79 %** | **14 %** | **80 %** | **0 %** | **82 %** | **0 %** | **0 %** |
 
 ✅ works with equipment we did not build · 🟡 partly, or only between our own boards · ⬜ not yet
 
 **Phone** (STA) = the chip joins a network. **Cell** (AP) = phones join the chip. [Help it reach 100 %](#help-it-reach-100-).
+
+**NB-IoT** is the slow, narrow 4G for sensors: a SIM and an operator as on a phone, but only 200 kHz wide. **DECT NR+** is a 5G radio
+without operator and SIM: the devices build their own network in a band that needs no licence in Europe (1880 to 1900 MHz).
 
 <details>
 <summary><b>Every feature, one by one</b></summary>
@@ -58,24 +61,24 @@ phone and as the cell. This is where it stands today:
 
 ✅ confirmed · 🟡 partly, or only between our own boards · ⬜ not yet · – does not apply
 
-| | 3G phone | 3G cell | 4G phone | 4G cell | 5G phone | 5G cell |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|
-| **Confirmed** | **0 of 10** | **8 of 12** | **11 of 13** | **11 of 14** | **2 of 14** | **12 of 15** |
-| Find the cell / be found | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Read / send the cell's settings | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Sign in with a SIM | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
-| Encryption | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
-| IP address | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
-| Ping and DNS | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
-| Internet (UDP, TCP) | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
-| SMS | 🟡 | ✅ | 🟡 | ✅ | 🟡 | ✅ |
-| Phone calls | – | 🟡 | ⬜ | ⬜ | ⬜ | ⬜ |
-| Comes back after a lost link | 🟡 | 🟡 | ✅ | ✅ | 🟡 | ✅ |
-| Stable for 10 minutes | 🟡 | 🟡 | ✅ | ✅ | 🟡 | ✅ |
-| 10 MHz wide | – | – | ✅ | ✅ | 🟡 | ✅ |
-| 20 MHz wide | – | – | ✅ | ⬜ | 🟡 | 🟡 |
-| 30 MHz wide | – | – | – | – | 🟡 | 🟡 |
-| Several phones at once | – | ⬜ | – | 🟡 | – | ✅ |
+| | 3G phone | 3G cell | 4G phone | 4G cell | 5G phone | 5G cell | NB-IoT phone | NB-IoT cell | DECT phone | DECT cell |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **Confirmed** | **0 of 10** | **8 of 12** | **11 of 13** | **11 of 14** | **2 of 14** | **12 of 15** | **0 of 10** | **9 of 11** | **0 of 8** | **0 of 9** |
+| Find the cell / be found | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ | ⬜ | ⬜ |
+| Read / send the cell's settings | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ | ⬜ | ⬜ |
+| Sign in with a SIM | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ⬜ | ✅ | – | – |
+| Encryption | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ⬜ | ✅ | ⬜ | ⬜ |
+| IP address | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ⬜ | ✅ | ⬜ | ⬜ |
+| Ping and DNS | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ⬜ | ✅ | ⬜ | ⬜ |
+| Internet (UDP, TCP) | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ⬜ | ✅ | ⬜ | ⬜ |
+| SMS | 🟡 | ✅ | 🟡 | ✅ | 🟡 | ✅ | ⬜ | ✅ | – | – |
+| Phone calls | – | 🟡 | ⬜ | ⬜ | ⬜ | ⬜ | – | – | – | – |
+| Comes back after a lost link | 🟡 | 🟡 | ✅ | ✅ | 🟡 | ✅ | ⬜ | 🟡 | ⬜ | ⬜ |
+| Stable for 10 minutes | 🟡 | 🟡 | ✅ | ✅ | 🟡 | ✅ | ⬜ | ✅ | ⬜ | ⬜ |
+| 10 MHz wide | – | – | ✅ | ✅ | 🟡 | ✅ | – | – | – | – |
+| 20 MHz wide | – | – | ✅ | ⬜ | 🟡 | 🟡 | – | – | – | – |
+| 30 MHz wide | – | – | – | – | 🟡 | 🟡 | – | – | – | – |
+| Several phones at once | – | ⬜ | – | 🟡 | – | ✅ | – | ⬜ | – | ⬜ |
 
 - **4G phone:** on a lab's 20 MHz base station it kept its address through 9 of 9 runs of 10 minutes, and 396 of 396 name
   lookups were answered (12 times asked again, the slowest after 15 s); these runs span the last four builds, all within one night. A
@@ -93,6 +96,12 @@ phone and as the cell. This is where it stands today:
   address; when it was gone for about 45 s it signed in again by itself, some 2 s after the cell was back (one try each).
 - **5G cell:** the modem held a link for 12 minutes, 726 of 726 pings, 3 to 5 kB/s down. 20 and 30 MHz are only announced: all
   it sends and hears fits in 10 MHz.
+- **NB-IoT cell:** tested with one commercial NB-IoT modem (nRF9151), with a made-up test SIM, over a cable. It signed in on 5 of 5 tries, the
+  last three within 3 s of being switched on (the first two waited 26 and 53 s for a mistake of the cell, corrected now). In a run of 12 minutes 122 of
+  122 pings were answered, about 0.3 s each. In another of 5 minutes, through a PC: names after 0.8 s, 100 bytes there and back in 0.6 s and 500 in
+  1.7 s (13 of 13 came back), a page of 891 bytes after 2.4 s. One text message each way; the one to the modem woke it from its rest. It came back five
+  times after a rest; a cell that goes away and comes again is not tried. A second board was found only once it was warm: its
+  crystal moves by about 4 ppm between cold and warm, and the cell sends with one stored value. One device at a time.
 - **3G cell:** tested with one Android phone. Two boards (one sends, one hears): signed in after 4 s; text messages both ways;
   3,022 blocks from the phone read and 31 broken in 5 minutes. Calls, without encryption only: 5 of 5 to the phone, 4 of 5
   from it (once the second board did not find the phone on the call's channel). Internet on a data channel of its own: 38 kB/s
@@ -207,12 +216,12 @@ One ESP32-S3 can also be the cell, with just enough core network behind it to ch
 phone calls the 3G cell needs a second one.)
 A PC on its USB cable brings the internet.
 
-| | 3G cell | 4G cell | 5G cell |
-|---|---|---|---|
-| **App** | `apps/umts_cell` | `apps/cell_tower` | `apps/nr_cell` |
-| **Tested with** | one Android phone | one Android phone | one commercial 5G modem |
-| **Frequencies** | band 1, 5 MHz wide | band 1, 10 MHz wide | band n1, 10 MHz wide |
-| **How to** | [The 3G cell and phone](docs/getting-started.md#the-3g-cell-and-phone) | [The test cell](docs/getting-started.md#the-test-cell) | [The 5G cell and phone](docs/getting-started.md#the-5g-cell-and-phone) |
+| | 3G cell | 4G cell | 5G cell | NB-IoT cell |
+|---|---|---|---|---|
+| **App** | `apps/umts_cell` | `apps/cell_tower` | `apps/nr_cell` | `apps/nb_cell` |
+| **Tested with** | one Android phone | one Android phone | one commercial 5G modem | one commercial NB-IoT modem |
+| **Frequencies** | band 1, 5 MHz wide | band 1, 10 MHz wide | band n1, 10 MHz wide | band 1, 200 kHz wide |
+| **How to** | [The 3G cell and phone](docs/getting-started.md#the-3g-cell-and-phone) | [The test cell](docs/getting-started.md#the-test-cell) | [The 5G cell and phone](docs/getting-started.md#the-5g-cell-and-phone) | [The NB-IoT cell](docs/getting-started.md#the-nb-iot-cell) |
 
 Same rules as above: a shielded lab or a licence, cables, your own test devices. All take only test SIMs (network code
 001 or 999). **Nobody can be reached by a phone call from these cells, and no emergency service:** a call on the 3G cell ends at a program

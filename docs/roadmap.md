@@ -91,5 +91,24 @@ antenna and a PC are enough.
 | Phone: a cell that says "CM service accept" to a text on an open connection, as real networks may | written by the standard, not tested: our cell never says it, it changes the keys instead |
 | Phone: UEA2 and UIA2, common channels under spreading factor 64, frequencies other than 2140 MHz | open |
 
+## NB-IoT
+
+`apps/nb_cell`, lab only.
+
+| Item | Status |
+|---|---|
+| Cell: found, sign-in, encryption, address | done with one commercial modem (nRF9151), over a cable: 5 of 5 tries |
+| Cell: 10 minutes on one link | done with the same modem: 122 of 122 pings, about 0.3 s each |
+| Cell: names, UDP, TCP through a PC | done with the same modem: a name after 0.8 s, 500 bytes there and back in 1.7 s, a page of 891 bytes after 2.4 s. Larger files: not tried |
+| Cell: text messages | done with the same modem, one each way: to a device that rests it was there 1 s after it was typed |
+| Cell: back from a rest | done with the same modem, five times in 5 minutes. A cell that goes away and comes again: not tried |
+| Cell: on a second board | found after a minute of sending, not after a cold start; sign-in there: not tried yet |
+| Cell: a weak signal | open: nothing is repeated, so it does not reach the places NB-IoT is made for |
+| Cell: long sleep (PSM, eDRX), fewer and shorter turns of the radio | open |
+| Cell: several devices at once | open: a second one that signs in takes the place of the first. Up to three cards are known |
+| Cell: its crystal drifts with the chip's temperature | open: it sends with the value stored on the board. On one board the crystal moves by about 4 ppm between cold and warm, too much for a modem that searches; let such a board send for a minute first. A connected device follows. A correction by the chip's temperature is in work, for all cells |
+| Cell: beside a 4G carrier or in it, two antennas, uplink tones of 3.75 kHz, several tones at once | open; the cell announces that it has none of it |
+| Phone | not begun |
+
 Reports help too: a [scan report](../.github/ISSUE_TEMPLATE/scan-report.yml) or a
 [board report](../.github/ISSUE_TEMPLATE/board-report.yml) tells which boards, antennas and bands work.
