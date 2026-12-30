@@ -396,6 +396,10 @@ int main(int argc, char **argv)
 		{"tower, a text wakes the phone", true, -20000, -20000, 10, 3, 1.0, 0, 95, .release = true, .texts = true},
 		{"normal, a text wakes the phone", false, -10000, -10000, 20, 0, 1.0, 0, 95, .release = true, .texts = true},
 		{"normal, texts, 15 % lost", false, -10000, -10000, 20, 0, 1.0, 15, 80, .texts = true},
+		{"normal, 3 min, the crystal warms", false, -10000, -10000, 20, 0, 1.0, 0, 95, .warm = 6000},
+		{"normal, warming at rest", false, -10000, -10000, 20, 0, 1.0, 0, 95, .release = true, .texts = true, .warm = 6000},
+		{"tower, warming at rest", true, -20000, -20000, 10, 8, 1.0, 0, 95, .release = true, .texts = true, .warm = 6000},
+		{"normal, stored value 7 ppm off", false, -10000, -17000, 20, 0, 1.0, 0, 95},
 	};
 	unsigned runs = 40, grant = 173, failed = 0, only = 99, seed0 = 1;
 	for (int i = 1; i < argc; i++) {
@@ -418,6 +422,9 @@ int main(int argc, char **argv)
 		if (only != 99 && k != only) continue;
 		cfg = all[k];
 		cfg.grant = grant;
+		const bool warm_link = cfg.warm && !cfg.release;
+		const unsigned l = long_s, p = pings;
+		if (warm_link) long_s = 180, pings = 0xffffU;
 		const unsigned crashed = fork_runs(r, runs, seed0);
 		unsigned answered = 0, attached = 0, tries = 0, late = 0;
 		double drift = 0, hz = 0;
@@ -439,7 +446,10 @@ int main(int argc, char **argv)
 		unsigned at[5] = {0};
 		for (unsigned i = 0; i < runs; i++) at[0] += r[i].after_tx, at[1] += r[i].after_cipher, at[2] += r[i].old_key, at[3] += r[i].rel_done, at[4] += r[i].rel_read;
 		reused += at[0] + at[1] + at[2];
-		const bool ok = !crashed && !reused && (cfg.tower || cfg.release || cfg.crash || data || cfg.texts || rel_state >= 0 ? answered : attached) * 100 >= cfg.min_ok * runs &&
+		unsigned lasted = 0;	/* links that lived as long as they were wanted */
+		for (unsigned i = 0; i < runs; i++) lasted += r[i].link_s + 5 >= long_s;
+		if (warm_link) printf("  %u links of 3 minutes\n", lasted), long_s = l, pings = p;
+		const bool ok = !crashed && !reused && (!warm_link || lasted * 100 >= cfg.min_ok * runs) && (cfg.tower || cfg.release || cfg.crash || data || cfg.texts || rel_state >= 0 ? answered : attached) * 100 >= cfg.min_ok * runs &&
 				(!cfg.release || rel_state >= 0 || links <= runs + runs / (cfg.texts ? 2 : 4));	/* back with the address it had */
 		failed += !ok;
 		printf("%-36s %4u/%-3u %3u/%-3u %6u/%-6u %6.2f %6.1f us %5.0f Hz %4u late, %u in %u s%s %s", cfg.name, answered, runs, attached, runs,

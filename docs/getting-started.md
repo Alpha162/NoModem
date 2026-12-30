@@ -236,7 +236,8 @@ The line only appears when the error is under about 5 kHz (2.4 ppm). If it never
 off: try values 2000 apart (2000, -2000, 4000, -4000, ... up to about ±20000) until it does, then use the rule
 above.
 
-A 20 MHz build adjusts by itself within about ±2 ppm of its starting value and stores what it learned.
+The phone follows the crystal as the chip warms and cools. A 20 MHz build finds its cell within about 6 ppm of the starting value
+and stores what it learned; a 10 MHz build within about 8 ppm, and it starts from the stored value again after a reset.
 
 ### When it does not work
 
