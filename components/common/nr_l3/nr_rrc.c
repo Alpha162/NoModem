@@ -311,7 +311,7 @@ static void pusch_init(struct nr_ded *d)
 void nr_ded_init(struct nr_ded *d)
 {
 	memset(d, 0, sizeof(*d));
-	d->sr.tries = 4;
+	d->sr.tries = 4, d->most_dbm = 23;
 	pdsch_init(d), pusch_init(d);
 }
 
@@ -324,6 +324,7 @@ static void ded_hit(struct walk *w, unsigned tag, unsigned v)
 	struct nr_ded *d = x->d;
 	if (tag == NR_T_CODEBOOK) d->codebook_dynamic = v;
 	if (tag == NR_T_SR_MAX) d->sr.tries = (uint8_t)(4U << (v < 5 ? v : 4));
+	if (tag == NR_T_MOST && (int)v - 30 < d->most_dbm) d->most_dbm = (int8_t)((int)v - 30);
 	if (tag == NR_T_TIMING) d->timing_ms = (const uint16_t[]){500, 750, 1280, 1920, 2560, 5120, 10240, 0}[v & 7];
 	if (tag == NR_T_HEADROOM) d->headroom_ms = (const uint16_t[]){10, 20, 50, 100, 200, 500, 1000, 0xffff}[v & 7];
 	if (tag == NR_T_DEDICATED) d->there = x->in = true;
@@ -407,6 +408,9 @@ static void ded_hit(struct walk *w, unsigned tag, unsigned v)
 	case NR_T_P_SYMBOLS0: x->p->symbols = (uint8_t)(v + 1); break;
 	case NR_T_P_SYMBOLS1: x->p->symbols = (uint8_t)(v + 4); break;
 	case NR_T_P_START: x->p->start = (uint8_t)v; break;
+	case NR_T_P_DB0: case NR_T_P_DB1: case NR_T_P_DB2: d->pucch_db[tag - NR_T_P_DB0] = (int8_t)((int)v - 16); break;
+	case NR_T_P_POWER: x->sets = 0; break;
+	case NR_T_P_P0: if (!x->sets++) d->pucch_p0 = (int8_t)((int)v - 16); break;	/* the first one counts */
 	case NR_T_P_OCC: x->p->occ = (uint8_t)v; break;
 	case NR_T_SR_GONE: d->sr.every = 0; break;
 	case NR_T_SR: x->requests++; break;	/* the first one counts */
@@ -469,6 +473,10 @@ static void sib1_hit(struct walk *w, unsigned tag, unsigned v)
 	case NR_T_SIB_PREAMBLE_DBM: s->preamble_dbm = (int)v - 202; break;
 	case NR_T_SIB_MSG3_DB: s->msg3_db = 2 * ((int)v - 1); break;
 	case NR_T_SIB_GRANT_DBM: s->grant_dbm = (int)v - 202; break;
+	case NR_T_SIB_ANSWER_DBM: s->answer_dbm = (int)v - 202; break;
+	case NR_T_SIB_RAMP: s->ramp_db = 2 * (int)v; break;
+	case NR_T_SIB_TRIES: s->tries = (const uint8_t[]){3, 4, 5, 6, 7, 8, 10, 20, 50, 100, 200}[v < 11 ? v : 10]; break;
+	case NR_T_SIB_MOST: s->most_dbm = (int)v - 30; break;
 	case NR_T_SIB_DOWN: x->bwp = &s->down, x->carrier = &s->carrier, x->prbs = &s->carrier_prbs; break;
 	case NR_T_SIB_UP: x->bwp = &s->up, x->carrier = &s->up_carrier, x->prbs = &s->up_prbs; break;
 	case NR_T_SIB_POINT_A: s->point_a = (int)v; break;
@@ -522,6 +530,7 @@ int nr_sib1_parse(const uint8_t *data, size_t bytes, struct nr_sib1 *s)
 	struct sib1_walk x = {.s = s};
 	struct walk w = {.in = {.bytes = data, .bits = 8 * bytes}, .sib1 = &x, .hit = sib1_hit};
 	memset(s, 0, sizeof(*s));
+	s->most_dbm = 23;
 	if (rrc_read(&w.in, 2) != 1) return -1;	/* c1, SIB1 */
 	(void)describe(&w, nr_asn + NR_ASN_SIB1 - described, 0);
 	nr_sib1_choose(s, 0);

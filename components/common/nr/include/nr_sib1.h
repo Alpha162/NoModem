@@ -18,7 +18,8 @@ struct nr_sib1 {
 	int networks;				/* how many it lists */
 	bool other;				/* reserved for other use: no phone may come */
 	int ssb_dbm;				/* power: of a tone of the SSB; */
-	int preamble_dbm, msg3_db, grant_dbm;	/* that wanted at the cell: preambles; Msg3 so much louder; a block of any other order */
+	int preamble_dbm, msg3_db, grant_dbm, answer_dbm;	/* that wanted at the cell: preambles; Msg3 so much louder; a block of any other order; answers */
+	int ramp_db, tries, most_dbm;		/* each preamble louder than the one before, how many; no phone may send with more */
 	int point_a, carrier, carrier_prbs;	/* down: point A in blocks below the SSB's block; the carrier's offset, width */
 	struct nr_bwp down, up;
 	struct nr_time pdsch[16], pusch[16];

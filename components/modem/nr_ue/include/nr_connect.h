@@ -11,7 +11,7 @@
 struct nr_connection {
 	struct nr_air *air;
 	struct nr_ue *ue;	/* nr_ue_init() and nr_ue_cell() are the caller's; its context becomes this connection */
-	int gain, msg3_gain;	/* the first preamble's step; that of all else */
+	int most;		/* the sender's highest step */
 	/* To read. */
 	uint16_t crnti;
 	int slot;		/* the last one looked at: the milliseconds nr_ue's calls get */
@@ -28,6 +28,7 @@ struct nr_connection {
 	int advance, timed /* when it was last put right */, up_bytes, ordered, held, vain, begged;	/* without an order since: random accesses, scheduling requests */
 	struct nr_own own;
 	uint8_t changes;
+	float up_db, answer_db;	/* what the cell's single power commands have come to: blocks; answers */
 	bool called;		/* the cell has ordered a random access */
 	uint16_t down_ndi, down_any, up_ndi, up_any;	/* bit p: process p, its new-data bit, and whether it had a block at all */
 	uint8_t up_harq;	/* the process of the block in up */

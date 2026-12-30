@@ -74,7 +74,7 @@ int nr_find(int32_t khz, int pci)
 
 #if CONFIG_LTE_NETIF_ALLOW_TX
 enum { sign_in_ms = 15000, away_ms = 30000, tell_ms = 1000 /* after a refusal the cell may say more: a release, where to go instead */, leave_ms = 1500, text_ms = 30000, room_ms = 10000 /* a refused text: then the network hears that there is room */,
-       ahead = 250 /* bytes that may wait in the phone: two blocks of our cell */, tries = 5 };
+       ahead = 250 /* bytes that may wait in the phone: two blocks of our cell */ };
 
 static struct nr_ue ue;
 static struct nr_connection c;
@@ -249,8 +249,9 @@ static int connected(bool *online, int64_t *seen)
 	bool ending = false;
 	int state = -1;
 	ue.session_cause = ue.text_state = 0;
-	int rc = nr_connect(&c, tries);
-	P("5g: access %d (step %d, %d since the start) after %d ms\n", rc, (int)c.access.step, c.n.accesses, (int)(ms() - t0));
+	int rc = nr_connect(&c, air.camp.sib.tries);
+	P("5g: access %d (step %d, %d since the start) after %d ms; %.0f dBm of the cell here; it wants the first preamble with %.0f dBm, a block with %.0f %+.0f; at most %.0f go out\n", rc, (int)c.access.step, c.n.accesses, (int)(ms() - t0),
+	  (double)air.dbm, (double)nr_camp_preamble_dbm(&air.camp, 0, air.dbm), (double)nr_camp_block_dbm(&air.camp, &ue.ded, 12, air.dbm), (double)c.access.more_db, (double)nr_send_most(&air, &ue.ded, c.most));
 	while (rc == 0) {
 		rc = nr_connection_step(&c);
 		if (ue.state != state) {
@@ -295,7 +296,7 @@ static lte_ue_err_t hold(const struct lte_ue_tower *t)
 	if (hooks->text_in && text) text->box.in = hooks->text_in, text->box.arg = hooks->arg, ue.inbox = &text->box, text->part = 0;
 	nr_ue_init(&ue, &card, &sequence);
 	nr_ue_cell(&ue, s->mcc, s->mnc, s->mnc_digits);
-	c = (struct nr_connection){.air = &air, .ue = &ue, .gain = me.config.tx_gain > 7 ? me.config.tx_gain - 7 : 0, .msg3_gain = me.config.tx_gain};
+	c = (struct nr_connection){.air = &air, .ue = &ue, .most = me.config.tx_gain};
 	packet_size = 0;
 	if (nr_access_prepare(&air, 0)) return LTE_UE_ERR_RADIO_FAILED;
 	lte_ue_err_t end = LTE_UE_OK;
@@ -328,8 +329,8 @@ static lte_ue_err_t hold(const struct lte_ue_tower *t)
 		}
 		if (rc || ms() - seen >= away_ms || nr_access_prepare(&air, 0)) break;
 	}
-	P("5g: link over; lost %d times; accesses %d; down %d blocks, %d again, %d unread, error %d; up %d orders, %d again; %d too late, %d not possible (%d want a channel report), asked %d times by access, %d by request; "
-	  "ready after an order %d us, after a block %d us; stack unused %u\n", lost, c.n.accesses, c.n.blocks, c.n.repeats, c.n.unread, c.n.error, c.n.orders, c.n.again, c.n.late, c.n.odd, c.n.reports, c.n.asked,
+	P("5g: link over; power commands %+.0f dB for blocks, %+.0f for answers; lost %d times; accesses %d; down %d blocks, %d again, %d unread, error %d; up %d orders, %d again; %d too late, %d not possible (%d want a channel report), asked %d times by access, %d by request; "
+	  "ready after an order %d us, after a block %d us; stack unused %u\n", (double)c.up_db, (double)c.answer_db, lost, c.n.accesses, c.n.blocks, c.n.repeats, c.n.unread, c.n.error, c.n.orders, c.n.again, c.n.late, c.n.odd, c.n.reports, c.n.asked,
 	  c.n.requests, c.n.up_us, c.n.answer_us, (unsigned)uxTaskGetStackHighWaterMark(NULL));
 	return online ? LTE_UE_OK : end;
 }

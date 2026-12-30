@@ -36,7 +36,7 @@ static struct nr_sub subs[1];
 static struct nr_box boxes[1];
 static struct nr_core core;
 static struct { bool off, live, asked, got /* the last order's block */, ndi_down, ndi_up; int loss, slot, free, copies, bytes, k1, order; enum { NONE, BLOCK, ORDER } sent; uint16_t rnti; uint8_t block[256]; } cell;
-static int accesses, pages, texts;
+static int accesses, pages, texts, tpc_up = 1;
 static char came[164];
 static const uint64_t cell_t0 = 777777;
 static int slot_of(uint64_t cycles) { return (int)((cycles + 24000 - cell_t0) / 240000); }
@@ -85,7 +85,7 @@ int nr_radio_slot(struct nr_dl_slot *s, uint16_t rnti, enum nr_kind kind, uint64
 		r->found = 1, r->quiet = false, now += 240 * 1000;
 		(void)ack;
 	} else if (ours && cell.sent == ORDER) {
-		r->d = (struct nr_dci){.uplink = true, .prb = nr_gnb_orders.prb, .prbs = nr_gnb_orders.prbs, .mcs = nr_gnb_orders.mcs, .ndi = cell.ndi_up};
+		r->d = (struct nr_dci){.uplink = true, .tpc = tpc_up, .prb = nr_gnb_orders.prb, .prbs = nr_gnb_orders.prbs, .mcs = nr_gnb_orders.mcs, .ndi = cell.ndi_up};
 		r->found = 1, r->quiet = false;
 	}
 	return r->found;
@@ -117,6 +117,9 @@ int nr_send(const struct nr_air *l, int mhz, const size_t counts[3], uint32_t at
 	request = false, up_size = 0;
 	return 0;
 }
+static float told_dbm;	/* the power of the last sending */
+float nr_send_most(const struct nr_air *l, const struct nr_ded *d, int most) { (void)d; return fminf(8, (float)l->camp.sib.most_dbm); }
+void nr_send_with(const struct nr_air *l, const struct nr_ded *d, int most, float dbm) { told_dbm = fminf(dbm, nr_send_most(l, d, most)); }
 int nr_access_prepare(struct nr_air *l, int rapid) { (void)l, (void)rapid; return 0; }
 void nr_access(struct nr_air *l, struct nr_access *a)
 {
@@ -271,6 +274,21 @@ static void full_plan(int s)
 	if (app.texts && !there_at) there_at = sdr_uptime_ms();
 }
 
+/* 38.213 clause 7 by hand, for our cell (preambles -100 dBm, 2 dB more each time, Msg3 8 dB over them, answers -100, SSB -10 dBm) with -80 dBm of its SSB here. */
+static void power(void)
+{
+	const struct nr_camp *k = &air.camp;
+	const struct nr_place o = {.symbols = 4}, brief = {.symbols = 1, .brief = true};
+	struct nr_ded d;
+	float sum = 0;
+	nr_ded_init(&d);
+	const bool open = fabsf(nr_camp_preamble_dbm(k, 0, -80) + 30) < 0.01f && fabsf(nr_camp_preamble_dbm(k, 3, -80) + 24) < 0.01f && fabsf(nr_camp_block_dbm(k, NULL, 10, -80) + 12) < 0.01f &&
+			  fabsf(nr_camp_answer_dbm(k, &d, &o, -80) + 24.56f) < 0.01f && fabsf(nr_camp_answer_dbm(k, &d, &brief, -80) + 26.99f) < 0.01f && k->sib.tries == 10 && k->sib.most_dbm == 10;
+	d.pusch.power = true, d.pusch.p0 = 2, d.pusch.alpha = 8;	/* -76 + 2 + 10 + 0.8 x 70 */
+	command(&sum, 3, false), command(&sum, 0, false), command(&sum, 3, true), command(&sum, 0, true);
+	check(open && fabsf(nr_camp_block_dbm(k, &d, 10, -80) + 8) < 0.01f && sum == 1, "power by the standard's rule: preambles, blocks, answers, single commands");
+}
+
 /* Another make of cell: the RRCSetup of srsRAN 4G's 5G base station (its own code, as it sends it by itself: 10 MHz, FDD, 15 kHz). */
 static void foreign(void)
 {
@@ -297,7 +315,10 @@ int main(int n, char **v)
 	if (nr_gnb_init(&gnb, NR_GNB_PCI, 52, "00101") || nr_net_init(&net, 1, 1) || lte_ue_start(&config, &u) != LTE_UE_OK) return printf("set-up\n"), 1;
 	restart(), new_sim('1');
 	check(run(600, NULL, true) == LTE_UE_OK && app.ups == 1 && app.answers >= app.pings - 1 && app.pings > 590 && app.worst < 200 && !subs[0].registered, "10 minutes, a ping a second: all answered, one address; signed off at the end");
-	foreign();
+	foreign(), power();
+	tpc_up = 0;	/* "1 dB less" with every order: the phone must follow */
+	(void)run(20, NULL, true);
+	check(c.up_db < -35 && app.answers >= app.pings - 1, "the cell wants less with every order: less it gets"), tpc_up = 1;
 	const int once = accesses;
 	cell.loss = 5;
 	(void)run(600, NULL, true);

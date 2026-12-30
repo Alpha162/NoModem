@@ -25,6 +25,21 @@ static int here_i_am(void *context, uint8_t *mac, size_t size)
 	return nr_ue_crnti(mac, size, c->crnti);
 }
 
+/* The next answer, request (r NULL) or report with the power the cell wants. */
+static void loud(const struct nr_connection *c, const struct nr_place *o, const struct nr_periodic *r)
+{
+	const struct nr_air *l = c->air;
+	const struct nr_ded *d = &c->ue->ded;
+	nr_send_with(l, d, c->most, c->answer_db + (r ? nr_camp_report_dbm(&l->camp, d, r, l->dbm) : nr_camp_answer_dbm(&l->camp, d, o, l->dbm)));
+}
+
+/* A power command (38.213 tables 7.1.1-1, 7.2.1-1); at the limit it goes no higher. */
+static void command(float *sum, int tpc, bool full)
+{
+	static const int8_t step[4] = {-1, 0, 1, 3};
+	if (!full || tpc < 2) *sum += step[tpc & 3];
+}
+
 static bool asks_in(const struct nr_connection *c, int n) { return c->own.every && (c->air->sfn0 * 10 + n) % c->own.every == c->own.offset; }
 
 /* A scheduling request in slot n. */
@@ -35,6 +50,7 @@ static void beg(struct nr_connection *c, int n)
 	nr_answer_for(l);
 	nr_radio_answer.slot = n % 10, nr_radio_answer.own = &c->own.place[c->own.places], nr_radio_answer.ack = false;
 	nr_radio_request();
+	loud(c, nr_radio_answer.own, NULL);
 	if (nr_send(l, l->camp.up_lo_mhz, whole, nr_send_cycle(l, n, c->advance))) c->n.late++;
 	c->n.requests++, c->begged++, c->ordered = n;
 }
@@ -52,6 +68,7 @@ static void report(struct nr_connection *c, int n, const struct nr_periodic *r)
 	const int mhz = nr_send_lo(l, &p);
 	size_t counts[3];
 	if (nr_radio_msg3(&p, value, 1000 * mhz, l->camp.up_khz, nr_air_up_hz(l, mhz), counts)) return;
+	loud(c, NULL, r);
 	if (nr_send(l, mhz, counts, nr_send_cycle(l, n, c->advance))) c->n.late++;
 	c->n.told++;
 }
@@ -109,9 +126,9 @@ int nr_connect(struct nr_connection *c, int tries)
 	c->ue->can = can, c->ue->context = c;
 	c->own = (struct nr_own){.region = -1};
 	nr_camp_region(&c->air->camp, -1);
-	for (int gain = c->gain; tries--; gain += gain < c->msg3_gain) {	/* louder with every try */
+	for (int before = 0; before < tries; before++) {
 		c->n.accesses++;
-		c->access = (struct nr_access){.gain = gain, .msg3_gain = c->msg3_gain, .fill = first_message, .context = c->ue};
+		c->access = (struct nr_access){.before = before, .most = c->most, .fill = first_message, .context = c->ue};
 		nr_access(c->air, &c->access);
 		c->slot = nr_air_next(c->air, 0);
 		if (c->access.step != NR_AT_ANSWER) {
@@ -126,7 +143,7 @@ int nr_connect(struct nr_connection *c, int tries)
 		c->crnti = (uint16_t)c->access.rar.tc_rnti, c->advance = c->access.rar.advance;
 		c->down_any = (uint16_t)(1U << c->access.dci.harq), c->down_ndi = (uint16_t)(c->access.dci.ndi << c->access.dci.harq), c->up_any = 0, c->wide = false, c->held = 0, c->vain = c->begged = 0, c->ordered = c->timed = c->slot, c->called = false;
 		c->changes = (uint8_t)(c->ue->ded_changes + 1U);	/* look at them */
-		(void)esp_sdr_tx_set_gain(c->msg3_gain);
+		c->up_db = c->answer_db = c->access.more_db;
 		return 0;
 	}
 	return rc;
@@ -159,7 +176,9 @@ static void send_block(struct nr_connection *c, int n, const struct nr_dci *d)
 		c->n.odd++, c->n.reports += c->wide && c->look.order.csi;
 		return;
 	}
-	const float most = nr_send_dbm(c->msg3_gain), room = most - nr_camp_power(&l->camp, e, p.prbs, l->dbm);
+	const float most = nr_send_most(l, e, c->most), plain = nr_camp_block_dbm(&l->camp, e, p.prbs, l->dbm);
+	command(&c->up_db, d->tpc, plain + c->up_db >= most);
+	const float room = most - plain - c->up_db;
 	c->ue->link.most_dbm = (int8_t)most, c->ue->link.headroom_db = (int8_t)fmaxf(-40, fminf(60, floorf(room)));
 	if (!again) (void)nr_ue_ul(c->ue, c->up, (size_t)bytes, (uint32_t)n);
 	c->up_any |= bit, c->up_ndi = (uint16_t)((c->up_ndi & ~bit) | (d->ndi ? bit : 0)), c->up_harq = (uint8_t)d->harq, c->up_bytes = bytes;
@@ -167,6 +186,7 @@ static void send_block(struct nr_connection *c, int n, const struct nr_dci *d)
 	if (nr_radio_msg3(&p, c->up, 1000 * mhz, l->camp.up_khz, nr_air_up_hz(l, mhz), counts)) return;
 	const int us = since_us(c, n);
 	if (us > c->n.up_us) c->n.up_us = us;
+	nr_send_with(l, e, c->most, most - room);
 	if (nr_send(l, mhz, counts, nr_send_cycle(l, at, c->advance))) c->n.late++;
 }
 
@@ -208,10 +228,9 @@ int nr_connection_step(struct nr_connection *c)
 		/* The cell answered the last one but had no order for our number: it has let it go. */
 		if (c->vain++ == most_calls || (c->vain > 1 && c->access.step == NR_AT_MSG3)) return -ETIMEDOUT;
 		c->n.asked++;
-		c->access = (struct nr_access){.gain = c->gain, .msg3_gain = c->msg3_gain, .fill = here_i_am, .context = c, .connected = true};
+		c->access = (struct nr_access){.before = c->vain - 1, .most = c->most, .fill = here_i_am, .context = c, .connected = true};
 		nr_access(l, &c->access);
-		(void)esp_sdr_tx_set_gain(c->msg3_gain);
-		if (c->access.step == NR_AT_MSG3) c->advance = c->access.rar.advance, c->timed = n, c->called = false;
+		if (c->access.step == NR_AT_MSG3) c->up_db = c->answer_db = c->access.more_db, c->advance = c->access.rar.advance, c->timed = n, c->called = false;
 		c->ordered = nr_air_next(l, 0);
 		return 0;
 	}
@@ -227,6 +246,8 @@ int nr_connection_step(struct nr_connection *c)
 		send_block(c, n, &r.d);
 		return 0;
 	}
+	command(&c->answer_db, r.d.tpc, nr_camp_answer_dbm(&l->camp, &c->ue->ded, nr_radio_answer.own, l->dbm) + c->answer_db >= nr_send_most(l, &c->ue->ded, c->most));
+	loud(c, nr_radio_answer.own, NULL);
 	if (rounds == 0) {	/* kept for the next copy; a "no", if the answer's place leaves the time to know */
 		c->n.unread++;
 		c->held = 1 + r.d.ndi + 2 * r.d.harq;

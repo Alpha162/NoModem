@@ -8,7 +8,10 @@
 int nr_access_prepare(struct nr_air *l, int rapid);
 
 struct nr_access {
-	int rapid, gain, msg3_gain;	/* the preamble; the sender's steps, 0 (weakest) to 17: for it, for Msg3 and the answer */
+	int rapid;			/* the preamble */
+	int before;			/* preambles sent in vain */
+	int most;			/* the sender's highest step, 0 (weakest) to 17 */
+	float more_db;			/* out: by how much the power of all that follows begins higher (38.213 7.1.1, 7.2.1) */
 	/* Msg3's block of size bytes (at least 7: its first element with 6 bytes): its size, or -errno. */
 	int (*fill)(void *context, uint8_t *mac, size_t size);
 	void *context;
@@ -29,8 +32,9 @@ void nr_access(struct nr_air *l, struct nr_access *a);
 
 /* For the connection after it (nr_connect.c): when a frame for slot n starts; the staged banks sent then with the LO at mhz, the receiver
  * back afterwards (-ETIME: too late, nothing was sent); the LO for a block (up_lo_mhz or 7 MHz beside it). */
-/* What the sender gives at a step, dBm: 14 at step 17, measured on the 5G cell (12, its slots 2 dB softer), 1.75 a step. */
-static inline float nr_send_dbm(int step) { return 14.0f - 1.75f * (float)(17 - step); }
+/* The most the phone may send, dBm: by the sender's step, SIB1 and its own settings (or NULL); the sender's step for so many dBm, or for that. */
+float nr_send_most(const struct nr_air *l, const struct nr_ded *d, int most);
+void nr_send_with(const struct nr_air *l, const struct nr_ded *d, int most, float dbm);
 uint32_t nr_send_cycle(const struct nr_air *l, int n, int advance);
 int nr_send(const struct nr_air *l, int mhz, const size_t counts[3], uint32_t at);
 void nr_answer_for(const struct nr_air *l);	/* nr_radio_answer for this cell: a yes on SIB1's places */

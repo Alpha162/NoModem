@@ -38,8 +38,12 @@ struct nr_own {
 };
 /* What a report says now, its first bit the lowest: noise_db, dbm: struct nr_air's; ssb: the block's index. */
 uint16_t nr_camp_report(const struct nr_periodic *r, float noise_db, float dbm, int ssb);
-/* The power the cell wants a block of so many blocks with, in dBm, by how much of its SSB's arrives (38.213 7.1.1; without the cell's single commands). */
-float nr_camp_power(const struct nr_camp *c, const struct nr_ded *d, int prbs, float dbm);
+/* The power the cell wants, in dBm, if dbm of its SSB arrive; without what its single commands add up to: a preamble after `before` in vain (38.213 7.4), a block
+ * of so many blocks (7.1.1), an answer or request at o, NULL: before any own set-up (7.2.1), a report. d NULL: Msg3. */
+float nr_camp_preamble_dbm(const struct nr_camp *c, int before, float dbm);
+float nr_camp_block_dbm(const struct nr_camp *c, const struct nr_ded *d, int prbs, float dbm);
+float nr_camp_answer_dbm(const struct nr_camp *c, const struct nr_ded *d, const struct nr_place *o, float dbm);
+float nr_camp_report_dbm(const struct nr_camp *c, const struct nr_ded *d, const struct nr_periodic *r, float dbm);
 /* 0, or -1: SIB1's settings go on, which the cell will not like. */
 int nr_camp_own(const struct nr_ded *d, struct nr_own *o);
 /* Where orders come: on 48 blocks from the initial bandwidth part's group of 6 `first` on; -1: on CORESET 0. */

@@ -69,11 +69,26 @@ uint16_t nr_camp_report(const struct nr_periodic *r, float noise_db, float dbm, 
 	return (uint16_t)bits;
 }
 
-float nr_camp_power(const struct nr_camp *c, const struct nr_ded *d, int prbs, float dbm)
+static float db(int part, int whole) { return 10.0f * log10f((float)part / (float)whole); }
+
+float nr_camp_preamble_dbm(const struct nr_camp *c, int before, float dbm) { return (float)(c->sib.preamble_dbm + before * c->sib.ramp_db + c->sib.ssb_dbm) - dbm; }
+
+float nr_camp_block_dbm(const struct nr_camp *c, const struct nr_ded *d, int prbs, float dbm)
 {
 	const struct nr_sib1 *s = &c->sib;
-	const float target = d->pusch.power ? (float)(s->grant_dbm + d->pusch.p0) : (float)(s->preamble_dbm + s->msg3_db), part = d->pusch.power ? (float)d->pusch.alpha / 10.0f : 1.0f;
-	return target + 10.0f * log10f((float)prbs) + part * ((float)s->ssb_dbm - dbm);
+	const bool own = d && d->pusch.power;
+	return (float)(own ? s->grant_dbm + d->pusch.p0 : s->preamble_dbm + s->msg3_db) + db(prbs, 1) + (own ? (float)d->pusch.alpha / 10.0f : 1.0f) * ((float)s->ssb_dbm - dbm);
+}
+
+float nr_camp_answer_dbm(const struct nr_camp *c, const struct nr_ded *d, const struct nr_place *o, float dbm)
+{
+	const struct nr_sib1 *s = &c->sib;
+	return (float)(s->answer_dbm + s->ssb_dbm + (o ? d->pucch_p0 + d->pucch_db[!o->brief] : 0)) - dbm + (o ? db(o->brief ? 2 : 14, o->symbols) : 0);
+}
+
+float nr_camp_report_dbm(const struct nr_camp *c, const struct nr_ded *d, const struct nr_periodic *r, float dbm)
+{
+	return (float)(c->sib.answer_dbm + c->sib.ssb_dbm + d->pucch_p0 + d->pucch_db[2]) - dbm + db(r->prbs, 1) + db(6 * r->bits, 8 * r->prbs * r->symbols);
 }
 
 int nr_camp_own(const struct nr_ded *d, struct nr_own *o)

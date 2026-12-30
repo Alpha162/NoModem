@@ -80,7 +80,9 @@ RACH-ConfigGeneric.ra-ResponseWindow=SIB_WINDOW RACH-ConfigCommon.totalNumberOfR
 RACH-ConfigCommon.ssb-perRACH-OccasionAndCB-PreamblesPerSSB.one=SIB_CB RACH-ConfigCommon.ra-ContentionResolutionTimer=SIB_CONTENTION RACH-ConfigCommon.prach-RootSequenceIndex=SIB_SHORT
 RACH-ConfigCommon.prach-RootSequenceIndex.l839=SIB_ROOT RACH-ConfigCommon.restrictedSetConfig=SIB_FDM RACH-ConfigCommon.msg3-transformPrecoder=SIB_DFT PUCCH-ConfigCommon.pucch-ResourceCommon=SIB_PUCCH
 PUCCH-ConfigCommon.pucch-GroupHopping=SIB_HOPPING PUCCH-ConfigCommon.hoppingId=SIB_HOP_ID BWP-DownlinkCommon.pdcch-ConfigCommon=SIB_PDCCH PDCCH-ConfigCommon.commonControlResourceSet=SIB_BAD
-CellAccessRelatedInfo.cellReservedForOtherUse=SIB_OTHER ServingCellConfigCommonSIB.ss-PBCH-BlockPower=SIB_SSB_DBM RACH-ConfigGeneric.preambleReceivedTargetPower=SIB_PREAMBLE_DBM
+CellAccessRelatedInfo.cellReservedForOtherUse=SIB_OTHER ServingCellConfigCommonSIB.ss-PBCH-BlockPower=SIB_SSB_DBM RACH-ConfigGeneric.preambleReceivedTargetPower=SIB_PREAMBLE_DBM RACH-ConfigGeneric.powerRampingStep=SIB_RAMP RACH-ConfigGeneric.preambleTransMax=SIB_TRIES
+FrequencyInfoUL-SIB.p-Max=SIB_MOST PUCCH-ConfigCommon.p0-nominal=SIB_ANSWER_DBM PhysicalCellGroupConfig.p-NR-FR1=MOST
+PUCCH-PowerControl.deltaF-PUCCH-f0=P_DB0 PUCCH-PowerControl.deltaF-PUCCH-f1=P_DB1 PUCCH-PowerControl.deltaF-PUCCH-f2=P_DB2 PUCCH-PowerControl.p0-Set=P_POWER P0-PUCCH.p0-PUCCH-Value=P_P0
 PUSCH-ConfigCommon.msg3-DeltaPreamble=SIB_MSG3_DB PUSCH-ConfigCommon.p0-NominalWithGrant=SIB_GRANT_DBM P0-PUSCH-AlphaSet.p0=U_P0 P0-PUSCH-AlphaSet.alpha=U_ALPHA PUSCH-PowerControl.p0-AlphaSets=U_POWER
 PCCH-Config.defaultPagingCycle=SIB_PAGE_CYCLE PCCH-Config.nAndPagingFrameOffset=SIB_PAGE_FRAMES PCCH-Config.nAndPagingFrameOffset.*=SIB_PAGE_OFFSET'''
 TAGS = dict(t.split('=') for t in TAGS.split())

@@ -126,6 +126,8 @@ struct nr_ded {
 		uint8_t srs, srs_ports;	/* SRS resources in the set for (non-)codebook use; ports of the largest */
 	} pusch;
 	struct nr_pucch pucch[NR_PUCCHS];
+	int8_t most_dbm;		/* no more than this may be sent */
+	int8_t pucch_p0, pucch_db[3];	/* dB more than SIB1 says for all answers, and for formats 0 to 2 */
 	struct nr_report report[2];
 	uint8_t reports, csi_ports, csi_ssbs;	/* ports of the largest measured signal; SSBs to choose from */
 	uint8_t set0, set[8];		/* resource set 0: how many (0: SIB1's common set), their identities */
