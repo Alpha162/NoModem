@@ -473,6 +473,9 @@ All data goes the way that every NB-IoT device must know: inside the signalling 
 0.3 s, and packets have 576 bytes at most. After 20 quiet seconds the cell lets the device go; it comes back by itself, or when the cell calls it.
 The device must allow NB-IoT in band 1 and a cell without a second one beside it ("standalone").
 
+**The device does not find the cell?** A cold board can be too far off its frequency: let it send for one or two minutes, then switch the device on.
+**The cell was started again?** It has forgotten the device: switch the device off and on.
+
 ## DECT NR+
 
 `apps/dect`, one app for both sides, work in progress: how far it is says the [roadmap](roadmap.md#dect-nr). Two boards on a cable with an
