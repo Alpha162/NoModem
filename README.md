@@ -41,7 +41,7 @@ phone and as the cell. This is where it stands today:
 
 | | 3G phone | 3G cell | 4G phone | 4G cell | 5G phone | 5G cell | NB-IoT phone | NB-IoT cell | DECT phone | DECT cell |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| **Find the network** | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ | ⬜ | ⬜ |
+| **Find the network** | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ | 🟡 | 🟡 |
 | **Sign in with a SIM** | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ⬜ | ✅ | – | – |
 | **Get data** | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ⬜ | ✅ | ⬜ | ⬜ |
 | **SMS (send, receive)** | 🟡 | ✅ | 🟡 | ✅ | 🟡 | ✅ | ⬜ | ✅ | – | – |
@@ -64,8 +64,8 @@ without operator and SIM: the devices build their own network in a band that nee
 | | 3G phone | 3G cell | 4G phone | 4G cell | 5G phone | 5G cell | NB-IoT phone | NB-IoT cell | DECT phone | DECT cell |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | **Confirmed** | **0 of 10** | **8 of 12** | **11 of 13** | **11 of 14** | **2 of 14** | **12 of 15** | **0 of 10** | **9 of 11** | **0 of 8** | **0 of 9** |
-| Find the cell / be found | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ | ⬜ | ⬜ |
-| Read / send the cell's settings | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ | ⬜ | ⬜ |
+| Find the cell / be found | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ | 🟡 | 🟡 |
+| Read / send the cell's settings | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ | 🟡 | 🟡 |
 | Sign in with a SIM | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ⬜ | ✅ | – | – |
 | Encryption | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ⬜ | ✅ | ⬜ | ⬜ |
 | IP address | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ⬜ | ✅ | ⬜ | ⬜ |
@@ -73,8 +73,8 @@ without operator and SIM: the devices build their own network in a band that nee
 | Internet (UDP, TCP) | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ⬜ | ✅ | ⬜ | ⬜ |
 | SMS | 🟡 | ✅ | 🟡 | ✅ | 🟡 | ✅ | ⬜ | ✅ | – | – |
 | Phone calls | – | 🟡 | ⬜ | ⬜ | ⬜ | ⬜ | – | – | – | – |
-| Comes back after a lost link | 🟡 | 🟡 | ✅ | ✅ | 🟡 | ✅ | ⬜ | 🟡 | ⬜ | ⬜ |
-| Stable for 10 minutes | 🟡 | 🟡 | ✅ | ✅ | 🟡 | ✅ | ⬜ | ✅ | ⬜ | ⬜ |
+| Comes back after a lost link | 🟡 | 🟡 | ✅ | ✅ | 🟡 | ✅ | ⬜ | 🟡 | 🟡 | 🟡 |
+| Stable for 10 minutes | 🟡 | 🟡 | ✅ | ✅ | 🟡 | ✅ | ⬜ | ✅ | 🟡 | 🟡 |
 | 10 MHz wide | – | – | ✅ | ✅ | 🟡 | ✅ | – | – | – | – |
 | 20 MHz wide | – | – | ✅ | ⬜ | 🟡 | 🟡 | – | – | – | – |
 | 30 MHz wide | – | – | – | – | 🟡 | 🟡 | – | – | – | – |
@@ -102,6 +102,9 @@ without operator and SIM: the devices build their own network in a band that nee
   1.7 s (13 of 13 came back), a page of 891 bytes after 2.4 s. One text message each way; the one to the modem woke it from its rest. It came back five
   times after a rest; a cell that goes away and comes again is not tried. A second board was found only once it was warm: its
   crystal moves by about 4 ppm between cold and warm, and the cell sends with one stored value. One device at a time.
+- **DECT NR+, both sides:** between two of our own boards only, over a cable, one of them at the end of its range. In one run of 10 minutes the
+  link was never lost, and about 26,400 numbered pieces one way and 27,400 the other arrived, all of them right and in order; about one packet in ten
+  had to be sent again. No other maker's device yet, no internet and no encryption.
 - **3G cell:** tested with one Android phone. Two boards (one sends, one hears): signed in after 4 s; text messages both ways;
   3,022 blocks from the phone read and 31 broken in 5 minutes. Calls, without encryption only: 5 of 5 to the phone, 4 of 5
   from it (once the second board did not find the phone on the call's channel). Internet on a data channel of its own: 38 kB/s
@@ -264,5 +267,6 @@ experiments.
 **GNU AGPL-3.0** ([LICENSE](LICENSE)): use it, change it, share it; keep the credits, and publish the source of anything you
 build on it, even when it is only used over a network. Built on [srsRAN 4G](https://github.com/srsran/srsRAN_4G),
 [esp-sdr](https://github.com/ESPARGOS/esp-sdr), [onomondo-uicc](https://github.com/onomondo/onomondo-uicc) and
-[esp-sdr-zephyr](https://github.com/cyber-murmel/esp-sdr-zephyr), the port this project started from. Details:
+[esp-sdr-zephyr](https://github.com/cyber-murmel/esp-sdr-zephyr), the port this project started from. DECT NR+ is tested against
+[DECT-NR-Plus-SDR](https://github.com/maximpenner/DECT-NR-Plus-SDR) by Maxim Penner (AGPL-3.0). Details:
 [third_party/README.md](third_party/README.md).

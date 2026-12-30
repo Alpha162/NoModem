@@ -110,5 +110,20 @@ antenna and a PC are enough.
 | Cell: beside a 4G carrier or in it, two antennas, uplink tones of 3.75 kHz, several tones at once | open; the cell announces that it has none of it |
 | Phone | not begun |
 
+## DECT NR+
+
+`apps/dect`, lab only.
+
+| Item | Status |
+|---|---|
+| Signal and messages | done on a PC, both ways against [DECT-NR-Plus-SDR](https://github.com/maximpenner/DECT-NR-Plus-SDR), an independent program |
+| Two boards: beacon, sign-in, data both ways | done over a cable |
+| Lost packets repeated, all data in order | done over a cable, one board at the end of its range: 10 minutes, about 26,400 and 27,400 pieces, all right and in order |
+| Two boards for 10 minutes without losing the link | done, one run |
+| With another maker's device | open |
+| Listening until the moment of sending | open; the radio's turn leaves a gap of 0.04 ms at best, 0.15 ms now, which the standard does not allow |
+| IP over it (the standard knows IPv6 only) | open |
+| Encryption, packets longer than 0.4 ms from us, more than one link | open |
+
 Reports help too: a [scan report](../.github/ISSUE_TEMPLATE/scan-report.yml) or a
 [board report](../.github/ISSUE_TEMPLATE/board-report.yml) tells which boards, antennas and bands work.

@@ -473,6 +473,27 @@ All data goes the way that every NB-IoT device must know: inside the signalling 
 0.3 s, and packets have 576 bytes at most. After 20 quiet seconds the cell lets the device go; it comes back by itself, or when the cell calls it.
 The device must allow NB-IoT in band 1 and a cell without a second one beside it ("standalone").
 
+## DECT NR+
+
+`apps/dect`, one app for both sides, work in progress: how far it is says the [roadmap](roadmap.md#dect-nr). Two boards on a cable with an
+attenuator, in a shielded lab: the app is [no approved DECT device](how-it-works.md#dect-nr). Run the scanner once on each board first, for
+the crystal value. Then:
+
+```sh
+cd apps/dect
+export DECT_LAB=1                            # transmit allowed: lab only
+idf.py set-target esp32s3
+idf.py -p <port> build flash
+```
+
+| Type | What |
+|---|---|
+| `ft 0 1667` | The fixed side at power step 0, the weakest of 0 to 17 (raise it until `SNR` in the report is above 10 dB), on channel 1667 (1890.4 MHz); odd channels 1657 to 1677. A third number is the receiver's gain, 60 unless given; a fourth the fastest kind of signal for data, 0 (robust) to 4 (fast), 4 unless given: the other side's answers say which one is used |
+| `pt 0 1667` | The portable side: finds a fixed one on that channel, joins it and stays |
+| `send Hello` | A text to the other side |
+| `load` | A numbered piece of data in every packet, checked by the other side; `load 0` ends it |
+| `off` | Ends it, with a line of results |
+
 ## Tests on a PC
 
 They need no board and send nothing. Linux, a C compiler with 32-bit support (`gcc-multilib`); with `tshark` and Python's
@@ -489,6 +510,7 @@ They need no board and send nothing. Linux, a C compiler with 32-bit support (`g
 | `components/common/umts/host/run.sh` | 3G ciphers against published values, messages, phone and cell against each other |
 | `components/tower/umts/host/run.sh` | The 3G apps themselves, each a process, over a made-up cable |
 | `components/tower/nb/host/run.sh` | The NB-IoT cell: signals up and down, messages; with Python's `numpy` and `pycrate` a made-up device signs in, rests, pings and texts, with lost blocks too. Given a folder with srsRAN 4G's source and build, that judges the signals down |
+| `components/common/dect/host/run.sh` | Both sides of a DECT NR+ link in simulated time: drifting crystals, breaks, lost packets, a weak signal. Given folders with DECT-NR-Plus-SDR and srsRAN 4G, that judges our signal and messages both ways |
 
 The checks on GitHub run these. Four more are optional and not run there: `components/common/nr/host/run.sh` needs recordings
 of 5G cells and `components/tower/nr/host/run.sh` srsRAN 4G's source and build (it judges the 5G cell's signals), as does
