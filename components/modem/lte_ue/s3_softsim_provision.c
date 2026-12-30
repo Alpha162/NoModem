@@ -415,16 +415,6 @@ int s3_softsim_prepare_attach(uint8_t transaction, uint8_t *out, size_t capacity
 	return s3_lte_attach_srb1(&request, out, capacity);
 }
 
-int s3_softsim_install(const char *hex, size_t len)
-{
-	struct s3_softsim_profile candidate;
-	int rc = len > S3_SOFTSIM_HEX_MAX ? -EINVAL : s3_softsim_decode(hex, len, &candidate);
-
-	if (rc == 0) s3_softsim_set(&candidate);
-	s3_softsim_profile_clear(&candidate);
-	return rc;
-}
-
 void s3_softsim_set(const struct s3_softsim_profile *profile)
 {
 	loaded_profile = *profile;

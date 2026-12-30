@@ -90,6 +90,7 @@ struct lte_ue_sim {
 	char imsi[16];		/* IMSI as decimal digits, ending with '\0' (up to 15 digits) */
 	uint8_t k[16];		/* subscriber key K */
 	uint8_t opc[16];	/* operator key OPc */
+	uint16_t classes;	/* 5G: its access classes (EF ACC, TS 31.102: bit k for class k); 0: an ordinary card */
 };
 
 /* The cell width this build is for (menuconfig LTE_CELL_20MHZ): the only bandwidth_mhz it signs in to. */
@@ -144,8 +145,11 @@ const char *lte_ue_err_text(lte_ue_err_t err);
  *  - text_done (with text_in): the network has the text of lte_ue_send_text (ok), or it did not go through.
  */
 enum {
-	/* largest uplink IPv4 packet: two in flight must fit the resend record (40 AMD PDUs, 8-bit offsets) */
+#ifdef CONFIG_LTE_NETIF_MTU	/* largest uplink IPv4 packet */
+	LTE_UE_HOLD_MTU = CONFIG_LTE_NETIF_MTU,
+#else
 	LTE_UE_HOLD_MTU = 80,
+#endif
 };
 
 struct lte_ue_hold {

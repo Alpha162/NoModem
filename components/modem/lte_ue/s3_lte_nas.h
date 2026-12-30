@@ -15,6 +15,7 @@ struct s3_softsim_profile {
 	char imsi[16];
 	uint8_t key[16];
 	uint8_t opc[16];
+	uint16_t classes;	/* lte_ue.h */
 	char center[21];	/* the message centre's number, "": none in the profile */
 };
 

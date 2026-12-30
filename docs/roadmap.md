@@ -54,10 +54,10 @@ antenna and a PC are enough.
 | Cell: sign-in, encryption, internet through a PC, text messages, back from idle | done with one commercial 5G modem, over a cable |
 | Cell: really wider than 10 MHz | open; 20 and 30 MHz are only announced |
 | Cell: a call with a commercial phone | open; needs a call server (IMS), which nobody has written here |
-| Phone: sign in to a cell that is not ours | open; so far it signs in to our own cell only |
-| Phone: what other cells ask for (channel reports, second bandwidth part, 30 MHz) | open |
-| Phone: internet and text messages on boards | open; text messages work in the test on the PC |
-| Test call: S3 phone, S3 cell, PC | works over a cable, with a made-up voice ([how to](getting-started.md#the-5g-test-call)) |
+| Phone: internet, text messages, coming back | work on boards, with our own cell: 621 of 621 pings in 10 minutes, 5.2 kB/s down, texts both ways, also out of rest. It came back by itself after five rests of about 190 s, and when the cell was gone for 8 s and for about 45 s (one try each) |
+| Phone: sign in to a cell that is not ours | open: a lab's network refused our card (cause 27, no 5G for it) before the SIM check; it takes a card that network allows. The settings of srsRAN 4G's 5G base station are read and accepted in a test on the PC |
+| Phone: what other cells ask for | done on the PC: transmit power by the standard's rule, periodic channel reports, power headroom, timing timer, shared and brief answers. Open: a second bandwidth part, control regions of 2 or 3 symbols, blocks as a bitmap, 16QAM down, DFT uplink, reports on demand, the repeated registration of a phone that rests for long (T3512) |
+| Phone: wider than 10 MHz | orders are read on up to 102 blocks (18 MHz), a data block on up to 48 blocks within 14.7 MHz: more the radio does not deliver for a whole slot |
 
 ## 3G
 

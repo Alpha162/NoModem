@@ -43,9 +43,9 @@ phone and as the cell. This is where it stands today:
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
 | **Find the network** | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Sign in with a SIM** | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
-| **Get data** | 🟡 | ✅ | ✅ | ✅ | ⬜ | ✅ |
-| **SMS (send, receive)** | ⬜ | ✅ | 🟡 | ✅ | ⬜ | ✅ |
-| **Phone call** | ⬜ | 🟡 | ⬜ | ⬜ | 🟡 | 🟡 |
+| **Get data** | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
+| **SMS (send, receive)** | ⬜ | ✅ | 🟡 | ✅ | 🟡 | ✅ |
+| **Phone call** | ⬜ | 🟡 | ⬜ | ⬜ | ⬜ | ⬜ |
 | **All features** | **0 %** | **67 %** | **85 %** | **79 %** | **14 %** | **80 %** |
 
 ✅ works with equipment we did not build · 🟡 partly, or only between our own boards · ⬜ not yet
@@ -67,9 +67,9 @@ phone and as the cell. This is where it stands today:
 | Encryption | ⬜ | ✅ | ✅ | ✅ | 🟡 | ✅ |
 | IP address | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
 | Ping and DNS | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ |
-| Internet (UDP, TCP) | ⬜ | ✅ | ✅ | ✅ | ⬜ | ✅ |
-| SMS | ⬜ | ✅ | 🟡 | ✅ | ⬜ | ✅ |
-| Phone calls | ⬜ | 🟡 | ⬜ | ⬜ | 🟡 | 🟡 |
+| Internet (UDP, TCP) | ⬜ | ✅ | ✅ | ✅ | 🟡 | ✅ |
+| SMS | ⬜ | ✅ | 🟡 | ✅ | 🟡 | ✅ |
+| Phone calls | ⬜ | 🟡 | ⬜ | ⬜ | ⬜ | ⬜ |
 | Comes back after a lost link | ⬜ | 🟡 | ✅ | ✅ | 🟡 | ✅ |
 | Stable for 10 minutes | ⬜ | 🟡 | ✅ | ✅ | 🟡 | ✅ |
 | 10 MHz wide | – | – | ✅ | ✅ | 🟡 | ✅ |
@@ -86,8 +86,11 @@ phone and as the cell. This is where it stands today:
   since it changed. Real phone calls need a call server (IMS) and stay out.
 - **4G cell:** one Android phone at a time, about 6 kB/s down and 4 kB/s up; 600 of 600 pings in 10 minutes. Text messages go
   both ways, also when the phone was idle.
-- **5G phone:** on two tries a lab's network refused our card before the SIM check. On our own cell everything up to a test
-  call works, with a made-up voice and a program on a PC at the other end.
+- **5G phone:** on two tries a lab's network refused our card before the SIM check: no 5G for this card. On our own cell, over a
+  cable, it was online after 3.5 s, had 621 of 621 pings answered in 10 minutes (70 ms on the mean), looked up names, loaded a file of
+  200 kB at 5.2 kB/s, and sent and got text messages; one of 209 letters arrived in two parts. After five rests of about 190 s it was
+  back at once: a ping answered within 0.3 s, or the cell's text there within a second. When the cell was gone for 8 s it kept its
+  address; when it was gone for about 45 s it signed in again by itself, some 2 s after the cell was back (one try each).
 - **5G cell:** the modem held a link for 12 minutes, 726 of 726 pings, 3 to 5 kB/s down. 20 and 30 MHz are only announced: all
   it sends and hears fits in 10 MHz.
 - **3G cell:** tested with one Android phone. Two boards (one sends, one hears): signed in after 4 s; text messages both ways;

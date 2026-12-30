@@ -41,6 +41,12 @@ Once per project:
 
 The full example is `apps/lte_sockets`.
 
+**5G instead of 4G** (work in progress, `apps/nr_phone` is the example): the same calls. Set `CONFIG_LTE_RADIO_5G=y`, add `nr_ue` to `REQUIRES` and the
+partition `prach` of `apps/nr_phone/partitions.csv`, and name the cell by its SSB: `config.tower.dl_khz = 2139850`. What differs: packets up may have 576
+bytes; a phone the network has let go listens for its page, so a packet or a text for it arrives after a second or two; after a refusal
+the phone waits as long as the standard says, for some causes until another card is loaded. `dl_khz = 0`: it finds the cell itself. `sim.classes`: the
+card's access classes, for cells that are reserved.
+
 ## Wi-Fi and LTE side by side
 
 | Step | Wi-Fi | LTE |
@@ -112,7 +118,7 @@ after the next "got IP".
 | Topic | Limit |
 |---|---|
 | Cell | One width per build. 10 MHz: the build's frequency ([your cell](getting-started.md#your-cell)); others are refused ("this tower type is not supported"). 20 MHz (experimental): `tower.dl_khz`, or 0 to find one of the cells you allow. On a cell of the other width the log names the build it needs. |
-| Packet size | MTU 80 bytes: keep UDP payloads to 52 bytes. lwIP cuts TCP data into 40-byte pieces. |
+| Packet size | 4G: MTU 80 bytes: keep UDP payloads to 52 bytes. lwIP cuts TCP data into 40-byte pieces. |
 | Speed | A small packet takes 0.4 to 2 s to go up. |
 | Link life | Until the network refuses to take the phone back or six tries for it fail, then a new sign-in (the address usually stays the same, don't rely on it). |
 | Reliability | Expect lost packets: retry UDP; TCP retries by itself while the link lasts. |
