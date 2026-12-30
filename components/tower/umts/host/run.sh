@@ -80,11 +80,6 @@ echo "=== on a cell with other settings"
 RUN_S=9; o=_other; c=_other; three phone3 ./phone cable 1 "200:a 8"
 said phone3.log 'code 400' '7680 chips after' 'code 2 of 64, 75 x' 'PING 1 ANSWERED'
 
-echo "=== a shop phone and ours at once, the shop phone 14 dB stronger: both read"
-RUN_S=6; other() { PPM=0.3 PAIR=14 ./gen cable 1 > pair.log 2>&1; }
-both cell2 ./cell1 cable 0 "60:s 100 5 0 0"
-last silences cell2.log; grep silences cell2.log | grep -q "messages 2[0-9] good.* 0 bad, our own beside another's \(2[0-9]\) of \1" || fail "see cell2.log"
-
 echo "=== what must be refused; the heat; a key"
 RUN_S=9; other() { ./phone cable 1 > /dev/null 2>&1; }
 both hot env HOT=2000 ./cell1 cable 0 "60:s 100 9 0 0" "200:s 100 5 0 0 123450000000001 ${card#* }" "400:s 100 5 0 0 $card"

@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* A cell that sends all the time and a phone, for the hearing board (apps/umts_cell/main/ear.c) on the made-up cable (board.h): random access messages
  * at the places the cell allows, then from the third second on a call's dedicated channel (25.211 5.2.1.1, 25.213 4.2.1, 4.3.2.2) with speech frames and
- * signalling for 2.5 s, then messages again. What the ear must say goes to the console in its own words. With PACKETS=1: a channel of packets' blocks and signalling.
- * With PAIR=<dB>: for a cell on one board: a shop phone and our own at once, a chip apart, the shop phone so much stronger. */
+ * signalling for 2.5 s, then messages again. What the ear must say goes to the console in its own words. With PACKETS=1: a channel of packets' blocks and signalling. */
 #include "board.h"
 #include "dch.h"
 #include "umts_line.h"
@@ -116,35 +115,4 @@ static void generator(void *arg)
 	}
 }
 
-/* Two phones that send in every period in which the cell answers. */
-static void pair(void *arg)
-{
-	static struct umts_burst two[2];
-	static uint32_t w[2][16400];
-	const uint64_t zero = wave_begins(WAVE_DOWN) - samples(384);
-	const float weak = powf(10, -(float)atof(getenv("PAIR")) / 20);
-	(void)arg;
-	wcdma_prach_code(&code, UMTS_UL_CODE);
-	for (unsigned f = 16;; f += turns_answered(f + 18) ? 16 : 32) {
-		for (int i = 0; i < 2; i++) {
-			uint8_t b[21];
-			for (int k = 0; k < 21; k++) b[k] = (uint8_t)(rand() >> 7);
-			umts_burst_init(&two[i], &code, &rach, i ? TURNS_OWN : WCDMA_RACH_SIGNATURE, 0, b, 0, i ? 0 : 600);
-		}
-		const uint64_t at = zero + samples((uint64_t)f * WCDMA_FRAME + TURNS_KNOCK + LATE);
-		while (esp_timer_get_time() * 40 < (int64_t)at - 40000) sdr_sleep_us(200);
-		enum { AGAIN = TURNS_ANSWER / 1536 };			/* banks from the first knock to the one that is answered */
-		for (unsigned k = 0; k < AGAIN + MESSAGES; k++) {
-			for (int i = 0; i < 2; i++) two[i].to = k < AGAIN ? WCDMA_PRE : two[i].last;
-			const bool on = umts_burst_bank(&two[0], k < AGAIN ? k : k - AGAIN, w[0]);
-			(void)umts_burst_bank(&two[1], k < AGAIN ? k : k - AGAIN, w[1]);
-			for (int s = 0; s < BANK && on; s++) {
-				const uint32_t a = w[0][s], b = s < 10 ? 0 : w[1][s - 10];		/* (a chip later; its first is lost) */
-				up[s] = esp_sdr_tx_word((int16_t)(((int32_t)(a << 22) >> 22) + lrintf(weak * (float)((int32_t)(b << 22) >> 22))), (int16_t)(((int32_t)(a << 12) >> 22) + lrintf(weak * (float)((int32_t)(b << 12) >> 22))));
-			}
-			if (on) wave_put(WAVE_UP, at + (uint64_t)k * BANK, up, BANK);
-		}
-	}
-}
-
-void app_main(void) { cfg += getenv("PACKETS") != NULL, xTaskCreatePinnedToCore(getenv("PAIR") ? pair : generator, "gen", 0, NULL, 1, NULL, 0); }
+void app_main(void) { cfg += getenv("PACKETS") != NULL, xTaskCreatePinnedToCore(generator, "gen", 0, NULL, 1, NULL, 0); }

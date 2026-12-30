@@ -7,8 +7,7 @@
  * that follows falls into the second silence, which happens only then. The first half's listening silence comes in every period, the second half's
  * only while the cell is BUSY: for TURNS_BUSY_MS after a knock was heard.
  *
- * Chips are counted from the start of a frame whose SFN is a multiple of the period. The cell says that it works so in its master block: the BCH block
- * that carries it (never in a silence) ends with the 12 bits TURNS_MARK and 4 bits n; the period is 2^n frames. Other cells have 0 there. */
+ * Chips are counted from the start of a frame whose SFN is a multiple of the period. */
 #ifndef TURNS_H_
 #define TURNS_H_
 #include <stdint.h>
@@ -25,7 +24,7 @@
 #endif
 
 enum {
-	TURNS_LOG2 = 4, TURNS_PERIOD = 1 << TURNS_LOG2, TURNS_HALF = TURNS_PERIOD / 2,
+	TURNS_PERIOD = 16, TURNS_HALF = TURNS_PERIOD / 2,
 	TURNS_FROM = 2 * 38400 + 26496,     /* the first chip the cell does not send: a bank's edge (bank 17 of frame 2) */
 	TURNS_KNOCK = 2 * 38400 + 33280,    /* the phone's preamble: a place of RACH sub-channel 0 */
 	TURNS_TO = 3 * 38400 + 384 + 8 * 1536,      /* back after the knock: bank 8 of frame 3 (6.4 ms) */
@@ -34,12 +33,7 @@ enum {
 	TURNS_FROM2 = 4 * 38400 + 384 + 23 * 1536,  /* the bank with the answer's end is the last: the message begins 2,688 chips later (frame 5 chip 0) */
 	TURNS_TO2 = 7 * 38400 + 384 + 8 * 1536,     /* and ends at frame 7 chip 0: back at bank 8 of frame 7 */
 	TURNS_LATE = 4,                     /* chips: a knock comes so much after its place at the cell's ear (two S3 boards over the cable) */
-	/* Our own phone's signature, one that system information 5 does not offer: no shop phone draws it. A shop phone that knocks at the same place is
-	 * 20 dB stronger at the ear; with a signature of its own ours is found beside it and its message read beside the other's. It does not wait for the
-	 * answer. */
-	TURNS_OWN = 5,
 	TURNS_BUSY_MS = 2500,               /* longer than the phones' T300 of 2 s: a second try finds the cell still busy */
-	TURNS_MARK_AT = 230, TURNS_MARK = 0xc17,    /* bit 230 to 245 of the BCH block's 246 */
 };
 
 /* The system information repeats every 32 frames; the silences cover type 7 (the message's, frames 6 and 7 of the even period) and types 1, 3, 5

@@ -1,11 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* umts_cell: the ESP32-S3 as a small 3G (WCDMA) test cell (components/tower/umts): band 1, 2140 / 1950 MHz, scrambling code 173. Alone it is mouth and
- * ear by turns (turns.h): sign-in, texts, slow data, two phones at once. Built as the sending one of two boards it never falls silent, hears by the other
+ * ear by turns (turns.h): sign-in, texts, slow data. Built as the sending one of two boards it never falls silent, hears by the other
  * board (ear.c) and has calls. It transmits only in a build with UMTS_CELL_ALLOW_TX, only after the start line
  *   s <seconds> <step> <barred> <options> [<IMSI> <K> <OPc>] ...
- * step: transmit power, 0 (weakest) to 8. barred 1: no phone may use it, for a look at the signal. options: 1: data in blocks of 360 bits, too (not for our own
- * phone), 2: the cipher UEA1, with two boards also 4: packets on a dedicated channel; or their sum. Up to three cards of one test network (codes 001 and
- * 999), never printed. It ends when the time is over, at 95 C, at a bank that was not sent in time, or at any key that begins none of umts_cell.h's lines. Then the board restarts, silent.
+ * step: transmit power, 0 (weakest) to 8. barred 1: no phone may use it, for a look at the signal. options: 1: data in blocks of 360 bits, too,
+ * 2: the cipher UEA1, with two boards also 4: packets on a dedicated channel; or their sum. Up to three cards of one test network (codes 001 and 999), never printed. It ends when the time is over, at 95 C, at a bank that was not sent in time, or at any key that begins none of umts_cell.h's lines. Then the board restarts, silent.
  * Core 1 sends and listens; core 0 codes the frames ahead and has the layers above, the console and the ear's arithmetic. */
 #include <errno.h>
 #include <math.h>
@@ -98,23 +97,21 @@ static IRAM_ATTR enum esp_sdr_tx_slot next_bank(void *user, uint32_t k, uint32_t
 }
 
 /* The ear by turns. In a silence core 1 receives at the uplink frequency into a ring of 12.3 ms (the driver's third bank, free until the cell's first
- * bank plays again); core 0 looks for a knock where the timetable puts it, and reads the message slot by slot as it comes. A shop phone's knock and our
- * own phone's may lie on each other, and so their messages: both are read, the stronger one from a quarter of its chips, as two whole readings take
- * longer than a slot. */
+ * bank plays again); core 0 looks for a knock where the timetable puts it, and reads the message slot by slot as it comes. */
 static struct ear_rec *rec;
 extern const struct ear_code umts_cell_code;	/* gen_code.py's, in the flash: read in order, 0.3 ms a silence at most; as bytes in RAM the search would lose more */
-/* First for the knock, then for the messages, at last to decode them: */
-static union { int32_t e[1024 * EAR_SEGS + 32 * places + 1]; struct { struct ear_sym sym[2]; struct ear_desk desk; }; uint8_t trace[EAR_TRACE] __attribute__((aligned(16))); } work;
-static struct ear_msg msg[2];	/* of the knock that is answered; our own phone's under it */
+/* First for the knock, then for the message, at last to decode it: */
+static union { int32_t e[1024 * EAR_SEGS + 32 * places + 1]; struct { struct ear_sym sym; struct ear_desk desk; }; uint8_t trace[EAR_TRACE] __attribute__((aligned(16))); } work;
+static struct ear_msg msg;
 static struct {
 	volatile uint32_t turn, dealt;      /* silences begun, dealt with */
 	volatile bool on, message;          /* the receive stream runs; which silence */
 	uint64_t t0;                        /* the stream's first sample, cycle count */
 	uint32_t knock, end, frame;         /* cycles: the knock's first chip by the timetable, the stream's end; the frame in which the silence began */
 	double step;                        /* bytes a chip. The phone's chips are the cell's, which sends them at the true rate; the samples cannot be trimmed: a crystal 21.5 ppm off takes 2.1 chips over a message */
-	uint32_t knocks, good, bad, beside, beside_good, most;      /* beside: our own phone's under a stronger one; most: the cycles the stream's callback took (a run is 122,880) */
-	float db, own_at;                   /* the last message's pilot; where our own phone's knock was last heard alone with a good message, chips (0: not yet) */
-	struct { volatile uint8_t size; uint8_t b[UMTS_BIG]; } block[2];    /* for the core's task; size 0: free */
+	uint32_t knocks, good, bad, most;      /* most: the cycles the stream's callback took (a run is 122,880) */
+	float db;                           /* the last message's pilot */
+	struct { volatile uint8_t size; uint8_t b[UMTS_BIG]; } block;    /* for the core's task; size 0: free */
 } ear;
 
 static IRAM_ATTR bool heard(void *user, const uint32_t *w, uint32_t n, const uint32_t *more, uint32_t more_n, uint32_t until)
@@ -136,36 +133,33 @@ static bool come(double to)
 
 /* The message's place: two streams' first samples lie between the knock and this ring, so up to a chip earlier and later is tried on the fourth slot; the
  * control part's power decides. */
-static double fine(double at, int sig, bool thin)
+static double fine(double at, int sig)
 {
-	void (*const slot)(const struct ear_code *, const struct ear_rec *, double, double, int, int, struct ear_sym *, struct ear_desk *) = thin ? ear_rach_thin : ear_rach_slot;
 	float top = 0;
 	int shift = 0;
 	for (int d = -2; d <= 2; d++) {
 		float pw = 0;
-		slot(&umts_cell_code, rec, at + 0.5 * d * ear.step, ear.step, sig, 0, &work.sym[0], &work.desk);       /* (slot 0 sets the tables) */
-		slot(&umts_cell_code, rec, at + 0.5 * d * ear.step, ear.step, sig, 3, &work.sym[0], &work.desk);
-		for (int k = 30; k < 40; k++) pw += work.sym[0].zc[k][0] * work.sym[0].zc[k][0] + work.sym[0].zc[k][1] * work.sym[0].zc[k][1];
+		ear_rach_slot(&umts_cell_code, rec, at + 0.5 * d * ear.step, ear.step, sig, 0, &work.sym, &work.desk);       /* (slot 0 sets the tables) */
+		ear_rach_slot(&umts_cell_code, rec, at + 0.5 * d * ear.step, ear.step, sig, 3, &work.sym, &work.desk);
+		for (int k = 30; k < 40; k++) pw += work.sym.zc[k][0] * work.sym.zc[k][0] + work.sym.zc[k][1] * work.sym.zc[k][1];
 		if (pw > top) top = pw, shift = d;
 	}
 	return at + 0.5 * shift * ear.step;
 }
 
-static bool done(int i)
+static bool done(void)
 {
-	const struct ear_msg *const m = &msg[i];
-	if (!ear_rach_end(&msg[i], work.trace)) return false;
-	while (ear.block[i].size) vTaskDelay(1);
-	memcpy(ear.block[i].b, m->block, sizeof(m->block)), ear.block[i].size = (uint8_t)(m->size / 8);
+	if (!ear_rach_end(&msg, work.trace)) return false;
+	while (ear.block.size) vTaskDelay(1);
+	memcpy(ear.block.b, msg.block, sizeof(msg.block)), ear.block.size = (uint8_t)(msg.size / 8);
 	return true;
 }
 
 static void ear_task(void *arg)
 {
-	struct ear_hit best = {.ratio = 0}, own = {.ratio = 0};     /* the knock, kept to the message's silence; our phone's beside a stronger one */
-	double at = 0, own_at = 0;                                  /* their bytes in the ring */
+	struct ear_hit best = {.ratio = 0};                         /* the knock, kept to the message's silence */
+	double at = 0;                                              /* its byte in the ring */
 	uint32_t t0 = 0;                                            /* that stream's first sample */
-	float late = 0;
 	(void)arg;
 	for (;; ear.dealt = ear.dealt + 1) {
 		while (ear.dealt == ear.turn || (ear.on && rec->count <= (ear.message ? before : 0U))) vTaskDelay(1);
@@ -173,40 +167,29 @@ static void ear_task(void *arg)
 		if (!ear.message) {
 			const double zero = ((double)(int32_t)(ear.knock - (uint32_t)ear.t0) / 15.0 + 0.5) / 3.0;   /* the byte where the knock begins by the timetable */
 			const double from = zero + (TURNS_LATE - 8 * places) * step;
-			best.ratio = own.ratio = 0;
+			best.ratio = 0;
 			if (from < 0 || !come(from + (512.0 * EAR_SEGS + 16.0 * places + 24.0) * step)) continue;
 			ear_rec_front(rec, from, step, 1024 * EAR_SEGS + 32 * places + 1, work.e);      /* all places in one piece: the ring is the cell's again soon */
 			for (int i = 0; i < places; i++) {
-				struct ear_hit hit, mine;
-				ear_prach(&umts_cell_code, work.e + 32 * i, 33, &hit, TURNS_OWN, &mine);
+				struct ear_hit hit;
+				ear_prach(&umts_cell_code, work.e + 32 * i, 33, &hit);
 				if (hit.ratio > best.ratio) best = hit, at = from + (16.0 * i + 0.5 * hit.at) * step;
-				if (mine.ratio > own.ratio) own = mine, own_at = from + (16.0 * i + 0.5 * mine.at) * step;
 			}
-			late = (float)((at - zero) / step);
-			/* Ours is read beside a shop phone's only if that one is strong enough for the thin reading (120: 5 dB over ours at its step 2) and
-			 * ours lies where it does when it is alone. */
-			if (best.sig == TURNS_OWN || own.ratio <= EAR_KNOCK || best.ratio < 120.0f || set.big || (ear.own_at != 0 && fabsf((float)((own_at - zero) / step) - ear.own_at) >= 3.0f)) own.ratio = 0;
-			if (best.ratio > EAR_KNOCK && (best.sig == WCDMA_RACH_SIGNATURE || best.sig == TURNS_OWN)) {
+			if (best.ratio > EAR_KNOCK && best.sig == WCDMA_RACH_SIGNATURE) {
 				ear.knocks++, umts_cell_heard = ms() | 1U, t0 = (uint32_t)ear.t0;
-				if (turns_answered(ear.frame)) g.ai = 16U | (uint32_t)best.sig, ear.beside += own.ratio > 0;     /* the answer goes to the phone's next knock */
+				if (turns_answered(ear.frame)) g.ai = 16U | (uint32_t)best.sig;     /* the answer goes to the phone's next knock */
 			} else best.ratio = 0;
 			continue;
 		}
 		if (best.ratio <= 0) continue;
 		const double on = (double)(int32_t)(t0 - (uint32_t)ear.t0) / 45.0 + (TURNS_ANSWER + WCDMA_MSG_AT) * step + before;     /* from the knock's byte then to the message's now */
-		const bool two = own.ratio > 0;
-		at += on, own_at += on;
-		if (come(at + (2560.0 * 4 + 1.0) * step + 2.0)) { const double by_time = at; at = fine(at, best.sig, two), late += (float)((at - by_time) / step); }
+		at += on;
+		if (come(at + (2560.0 * 4 + 1.0) * step + 2.0)) at = fine(at, best.sig);
 		int s = 0;
-		for (; s < EAR_SLOTS && come((two && own_at > at ? own_at : at) + 2560.0 * (s + 1) * step + 2.0); s++) {
-			(two ? ear_rach_thin : ear_rach_slot)(&umts_cell_code, rec, at, step, best.sig, s, &work.sym[0], &work.desk);
-			if (two) ear_rach_slot(&umts_cell_code, rec, own_at, step, TURNS_OWN, s, &work.sym[1], &work.desk);	/* (at the place its knock gave: under the other's its control part is too weak to say) */
-		}
-		for (int i = 0; s == EAR_SLOTS && i <= two; i++) ear_rach_soft(&work.sym[i], &msg[i]);	/* both, before the decoder's work space lies over them */
-		const bool good = s == EAR_SLOTS && done(0);
-		ear.good += good, ear.bad += !good, ear.db = msg[0].snr_db;
-		if (good && best.sig == TURNS_OWN) ear.own_at = late;
-		if (two) ear.beside_good += s == EAR_SLOTS && done(1);
+		for (; s < EAR_SLOTS && come(at + 2560.0 * (s + 1) * step + 2.0); s++) ear_rach_slot(&umts_cell_code, rec, at, step, best.sig, s, &work.sym, &work.desk);
+		if (s == EAR_SLOTS) ear_rach_soft(&work.sym, &msg);	/* before the decoder's work space lies over it */
+		const bool good = s == EAR_SLOTS && done();
+		ear.good += good, ear.bad += !good, ear.db = msg.snr_db;
 	}
 }
 
@@ -251,7 +234,7 @@ static void core_task(void *arg)
 		if (g.begin) umts_cell_begin(&cell, &set), g.filled = 0, g.fill = true, g.begin = false;
 		while (g.fill && (int32_t)(g.filled - (g.k + 2U) / WCDMA_FRAME_BANKS) < ahead) umts_cell_frame(g.filled, ms()), g.filled++;
 		(void)tower_host_down((const uint8_t[4]){0}, NULL, 0);		/* reads the port */
-		for (int i = 0; i < 2; i++) if (ear.block[i].size) umts_cell_up(ear.block[i].b, ear.block[i].size, ms()), ear.block[i].size = 0;
+		if (ear.block.size) umts_cell_up(ear.block.b, ear.block.size, ms()), ear.block.size = 0;
 		/* The heat: a reading while the board sends may take the signal away for 2 ms (once in 200 readings), so it is read in a silence if there is one. */
 		const int64_t now = sdr_uptime_ms();
 		if (now - felt > (g.fill ? 5000 : 1000) && (!g.on || !UMTS_TURNS || ear.on)) {
@@ -261,10 +244,10 @@ static void core_task(void *arg)
 		if (now - said < 5000) continue;
 		said = now;
 		if (!g.on) { if (!g.fill) P("umts_cell: silent (reset %d, %d C), %s. Start: s <seconds> <step> <barred> <options> [<IMSI> <K> <OPc>] ...\n", (int)esp_reset_reason(), (int)g.deg, UMTS_TURNS ? "one board" : "the sending board"); continue; }
-		P("3g: %lu s, %d C, late %lu, at least %ld cycles left, heap %u; FACH %lu, up %lu, bad lines %lu; silences %lu, knocks %lu, messages %lu good (pilot %.1f dB), %lu bad, our own beside another's %lu of %lu\n",
+		P("3g: %lu s, %d C, late %lu, at least %ld cycles left, heap %u; FACH %lu, up %lu, bad lines %lu; silences %lu, knocks %lu, messages %lu good (pilot %.1f dB), %lu bad\n",
 		  (unsigned long)(g.k / 2500U), (int)g.deg, (unsigned long)g.late, (long)g.spare, (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
 		  (unsigned long)umts_cell_count.fach, (unsigned long)umts_cell_count.up, (unsigned long)umts_cell_count.bad, (unsigned long)ear.turn, (unsigned long)ear.knocks,
-		  (unsigned long)ear.good, (double)ear.db, (unsigned long)ear.bad, (unsigned long)ear.beside_good, (unsigned long)ear.beside);
+		  (unsigned long)ear.good, (double)ear.db, (unsigned long)ear.bad);
 	}
 }
 

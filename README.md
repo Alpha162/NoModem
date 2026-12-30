@@ -75,7 +75,7 @@ phone and as the cell. This is where it stands today:
 | 10 MHz wide | – | – | ✅ | ✅ | 🟡 | ✅ |
 | 20 MHz wide | – | – | ✅ | ⬜ | 🟡 | 🟡 |
 | 30 MHz wide | – | – | – | – | 🟡 | 🟡 |
-| Several phones at once | – | 🟡 | – | 🟡 | – | ✅ |
+| Several phones at once | – | ⬜ | – | 🟡 | – | ✅ |
 
 - **4G phone:** on a lab's 20 MHz base station it kept its address through 9 of 9 runs of 10 minutes, and 396 of 396 name
   lookups were answered (12 times asked again, the slowest after 15 s); these runs span the last four builds, all within one night. A
@@ -103,8 +103,9 @@ phone and as the cell. This is where it stands today:
   then (at 24.5 kB/s, not measured again since). One phone at a time on that channel. One board alone, no PSRAM needed:
   sign-in after 8 s, encryption, text messages, no calls, and slow internet: about 0.6 kB/s up, which the phone's own apps
   fill; 1,028 blocks from the phone read and none broken in 2 minutes. How hot it gets depends on the board: 51 C after 2
-  minutes on one, on another 95 C after 80 s, where a run stops. Measured with older test programs only: 12 minutes on one
-  link, and that phone together with our own. The far end of a call is a program on a PC.
+  minutes on one, on another 95 C after 80 s, where a run stops. Measured with an older test program only: 12 minutes on one
+  link. Two phones at once: not tried with ordinary ones. They share one place to knock, and when both come at once one of them is read and the
+  other repeats; on a PC both then sign in after 8 s. The far end of a call is a program on a PC.
 - **3G phone:** reads a cell's settings and signs in as any phone does; tried on our own cell only, over a cable. Online after 6 s,
   encrypted; 121 of 121 pings answered in 10 minutes, after 1 s on the mean; a name after 0.7 s, a small web page at 0.35 kB/s; text
   messages both ways, up to 330 letters tried, also when it rested: there about 3 s after they were sent. It kept one link for 22 minutes,
