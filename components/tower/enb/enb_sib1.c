@@ -5,6 +5,7 @@
  * tcod_encode_adapted); rate matching is srsRAN's srsran_rm_turbo_tx (lte_phy/rm_turbo.c, compiled in). */
 
 #include "enb_sib1.h"
+#include "enb_code.h"
 
 #include <math.h>
 #include <stdbool.h>
@@ -96,17 +97,6 @@ int enb_sib1_message(const struct enb_sib1_info *in, uint8_t out[ENB_SIB1_TBS / 
 
 /* ---- coding helpers -------------------------------------------------------------------------------------------- */
 
-/* CRC16 of the DCI (dl_rar.c dl_crc16). */
-static unsigned crc16(const uint8_t *bits, int n)
-{
-	unsigned crc = 0;
-	for (int i = 0; i < n; i++) {
-		const unsigned fb = ((crc >> 15) & 1U) ^ bits[i];
-		crc = ((crc << 1) & 0xffffU) ^ (fb ? 0x1021U : 0);
-	}
-	return crc;
-}
-
 /* Bit i of a packed block, MSB first. */
 static unsigned bit_at(const uint8_t *b, int i) { return b[i >> 3] >> (7 - (i & 7)) & 1U; }
 
@@ -120,38 +110,6 @@ static void crc24a_attach(uint8_t *b, int n)
 		if (fb) crc ^= 0x864CFBU;
 	}
 	for (int i = 0; i < 3; i++) b[n / 8 + i] = (uint8_t)(crc >> (16 - 8 * i));
-}
-
-static int parity7(unsigned v) { v &= 0x7F; v ^= v >> 4; v ^= v >> 2; v ^= v >> 1; return v & 1; }
-
-/* Tail-biting K=7 rate-1/3 convolutional code (0133, 0171, 0165): c[3i + stream], as enb_pbch's (on-air
- * verified) and the inverse of the decoder's pdcch_exact_codeword / tb_viterbi. */
-static void conv_tb(const uint8_t *in, int n, uint8_t *c)
-{
-	unsigned state = 0;
-	for (int i = n - 6; i < n; i++) state = (state >> 1) | ((unsigned)in[i] << 5);
-	for (int i = 0; i < n; i++) {
-		const unsigned reg = ((unsigned)in[i] << 6) | state;
-		c[3 * i + 0] = (uint8_t)parity7(reg & 0133U);
-		c[3 * i + 1] = (uint8_t)parity7(reg & 0171U);
-		c[3 * i + 2] = (uint8_t)parity7(reg & 0165U);
-		state = (state >> 1) | ((unsigned)in[i] << 5);
-	}
-}
-
-/* PDCCH rate matching map (dl_rar.c pdcch_rate_map): transmitted bit i carries coded bit map[i % DCI_CODED]. */
-static void dci_rate_map(uint8_t map[DCI_CODED])
-{
-	static const uint8_t perm[32] = {1, 17, 9, 25, 5, 21, 13, 29, 3, 19, 11, 27, 7, 23, 15, 31,
-					 0, 16, 8, 24, 4, 20, 12, 28, 2, 18, 10, 26, 6, 22, 14, 30};
-	enum { rows = (DCI_BITS + 31) / 32, dummies = rows * 32 - DCI_BITS };
-	int used = 0;
-	for (int stream = 0; stream < 3; stream++)
-		for (int col = 0; col < 32; col++)
-			for (int row = 0; row < rows; row++) {
-				const int bit = row * 32 + perm[col] - dummies;
-				if (bit >= 0) map[used++] = (uint8_t)(3 * bit + stream);
-			}
 }
 
 /* srsRAN's LTE turbo encoder (srsran_tcod_encode) with the QPP interleaver of K (a size of 36.212 Table
@@ -305,12 +263,11 @@ int enb_dl1a_pdcch(const struct enb_dl1a_grant *g, uint32_t pci, int sf, uint8_t
 	for (int i = 0; i < 11; i++) dci[2 + i] = (uint8_t)(((unsigned)riv >> (10 - i)) & 1U);
 	for (int i = 0; i < 5; i++) dci[13 + i] = (uint8_t)(((unsigned)g->itbs >> (4 - i)) & 1U);
 	for (int i = 0; i < 8; i++) dci[18 + i] = (uint8_t)((tail8 >> (7 - i)) & 1U);
-	const unsigned crc = crc16(dci, DCI_PAYLOAD) ^ g->rnti;
+	const unsigned crc = enb_crc(dci, DCI_PAYLOAD, ENB_CRC16) ^ g->rnti;
 	for (int i = 0; i < 16; i++) dci[DCI_PAYLOAD + i] = (uint8_t)((crc >> (15 - i)) & 1U);
-	uint8_t coded[DCI_CODED], map[DCI_CODED];
-	conv_tb(dci, DCI_BITS, coded);
-	dci_rate_map(map);
-	for (int i = 0; i < 72 * g->agg; i++) pdcch[i] = coded[map[i % DCI_CODED]];
+	uint8_t coded[DCI_CODED];
+	enb_conv(dci, DCI_BITS, coded);
+	for (int i = 0; i < 72 * g->agg; i++) pdcch[i] = coded[i % DCI_CODED];
 	scramble(pdcch, 72 * g->agg, (uint32_t)sf * 512U + pci, 72U * (unsigned)g->cce);
 	return 0;
 }
@@ -444,7 +401,7 @@ int enb_phich_prepare(struct enb_phich *p, uint32_t pci, int phich_res, int sf, 
 	 * (!x, x) for w = +-j. */
 	const int seq = rb / r.phich_groups % 8;
 	uint8_t x[12];
-	for (int i = 0; i < 12; i++) x[i] = (uint8_t)(parity7((unsigned)(seq & i & 3)) ^ (ack != 0));
+	for (int i = 0; i < 12; i++) x[i] = (uint8_t)(__builtin_parity((unsigned)(seq & i & 3)) ^ (ack != 0));
 	scramble(x, 12, (uint32_t)(sf + 1) * (2U * pci + 1U) * 512U + pci, 0);
 	for (int i = 0; i < 12; i++) {
 		p->bits[2 * i] = (uint8_t)(x[i] ^ (seq >= 4));
