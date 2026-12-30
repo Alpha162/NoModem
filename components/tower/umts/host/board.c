@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* See board.h.   <app> <the cable: a file that all boards share> <sends: 0 down, 1 up, 2 nothing, 3 both> [<ms>:<a line typed then>] ...
  * Environment: PPM: this board's crystal is so much fast (it moves its clock and its carrier); DRIFT: so many ppm more each second; NOISE: the receiver's, rms of an axis in ADC steps (8);
- * GAIN: of the cable (0.25); FADE=<ms>:<ms>: nothing comes over it from .. to; HOT=<ms>[:<ms>]: the chip is at 96 C from then on, to then; RUN_S: the end, seconds (60).
+ * GAIN: of the cable (0.25); FADE=<ms>:<ms>: nothing comes over it from .. to; RUN_S: the end, seconds (60).
  *
  * Tasks are coroutines on one clock of CPU cycles: a task runs until it waits, and what it computes takes no time. The driver's calls wait for the time
  * their samples take. A board reads the cable only up to where the sender of that wave has fixed it: the processes wait for each other in shared memory. */
@@ -117,11 +117,6 @@ static void end(void)
 }
 void esp_restart(void) { end(); }
 void esp_fill_random(void *to, size_t n) { for (uint8_t *p = to; n--;) *p++ = (uint8_t)(rand() >> 7); }
-int temperature_sensor_get_celsius(void *s, float *deg)
-{
-	const char *const hot = getenv("HOT"), *const cool = hot ? strchr(hot, ':') : NULL;
-	return (void)s, *deg = hot && sdr_uptime_ms() > atoi(hot) && !(cool && sdr_uptime_ms() > atoi(cool + 1)) ? 96 : 40, ESP_OK;
-}
 int board_value_load(const char *key, int32_t *v) { (void)key; *v = 6; return 0; }
 int board_value_store(const char *key, int32_t v) { (void)key, (void)v; return 0; }
 int board_xtal_load(int32_t *ppb) { return *ppb = 0; }

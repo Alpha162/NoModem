@@ -102,8 +102,7 @@ phone and as the cell. This is where it stands today:
   line; the first article after the sign-in took 26 to 45 s, because the phone's apps and the browser itself load much else
   then (at 24.5 kB/s, not measured again since). One phone at a time on that channel. One board alone, no PSRAM needed:
   sign-in after 8 s, encryption, text messages, no calls, and slow internet: about 0.6 kB/s up, which the phone's own apps
-  fill; 1,028 blocks from the phone read and none broken in 2 minutes. How hot it gets depends on the board: 51 C after 2
-  minutes on one, on another 95 C after 80 s, where a run stops. Measured with an older test program only: 12 minutes on one
+  fill; 1,028 blocks from the phone read and none broken in 2 minutes. Measured with an older test program only: 12 minutes on one
   link. Two phones at once: not tried with ordinary ones. They share one place to knock, and when both come at once one of them is read and the
   other repeats; on a PC both then sign in after 8 s. The far end of a call is a program on a PC.
 - **3G phone:** reads a cell's settings and signs in as any phone does; tried on our own cell only, over a cable. Online after 6 s,

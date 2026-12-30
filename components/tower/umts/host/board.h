@@ -65,12 +65,6 @@ static inline void esp_phy_disable(int modem) { (void)modem; }
 void esp_restart(void);
 void esp_fill_random(void *to, size_t n);
 #define sdr_random_fill esp_fill_random
-typedef void *temperature_sensor_handle_t;
-typedef int temperature_sensor_config_t;
-#define TEMPERATURE_SENSOR_CONFIG_DEFAULT(low, high) 0
-static inline int temperature_sensor_install(const int *c, void **s) { (void)c, (void)s; return ESP_OK; }
-static inline int temperature_sensor_enable(void *s) { (void)s; return ESP_OK; }
-int temperature_sensor_get_celsius(void *s, float *deg);
 
 #define IRAM_ATTR
 #define DRAM_ATTR

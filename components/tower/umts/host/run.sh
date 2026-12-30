@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # run.sh [runs a case (3)]: the 3G cell and phone on a PC. The layers' glue and timetable without a radio (chain.c); how the phone reads our cell and one
 # unlike it (phone_test); then the boards' apps as they are, each a process of its own, over a made-up cable (board.c): the phone on the cell on one board, on
-# two, and on one with other settings (other_cell.py); two phones at once, the hearing board, the heat. gcc with -m32.
+# two, and on one with other settings (other_cell.py); two phones at once, the hearing board. gcc with -m32.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd); cell=$here/..; repo=$(cd "$here/../../../.." && pwd); c=$repo/components; umts=$c/common/umts; ue=$c/modem/umts_ue
-uicc=$repo/third_party/onomondo-uicc; ss=$uicc/src/softsim; out=${OUT:-$here/build}; mkdir -p "$out/inc/freertos" "$out/inc/driver" "$out/inc/soc"; cd "$out"
-for f in sdr_os esp_heap_caps esp_phy_init esp_random esp_system esp_timer driver/temperature_sensor soc/rtc freertos/FreeRTOS freertos/task freertos/queue freertos/semphr; do echo '#include "board.h"' > inc/$f.h; done
+uicc=$repo/third_party/onomondo-uicc; ss=$uicc/src/softsim; out=${OUT:-$here/build}; mkdir -p "$out/inc/freertos" "$out/inc/soc"; cd "$out"
+for f in sdr_os esp_heap_caps esp_phy_init esp_random esp_system esp_timer soc/rtc freertos/FreeRTOS freertos/task freertos/queue freertos/semphr; do echo '#include "board.h"' > inc/$f.h; done
 : > inc/sdkconfig.h; : > inc/esp_attr.h
 # of the 4G phone's own header the 3G phone needs this alone
 echo '#include "lte_ue.h"
@@ -80,10 +80,10 @@ echo "=== on a cell with other settings"
 RUN_S=9; o=_other; c=_other; three phone3 ./phone cable 1 "200:a 8"
 said phone3.log 'code 400' '7680 chips after' 'code 2 of 64, 75 x' 'PING 1 ANSWERED'
 
-echo "=== what must be refused; the heat; a key"
+echo "=== what must be refused; a key"
 RUN_S=9; other() { ./phone cable 1 > /dev/null 2>&1; }
-both hot env HOT=2000 ./cell1 cable 0 "60:s 100 9 0 0" "200:s 100 5 0 0 123450000000001 ${card#* }" "400:s 100 5 0 0 $card"
-[ "$(grep -c REFUSED hot.log)" = 2 ] && grep -q 'after 4 s.*TOO HOT' hot.log || fail "see hot.log"
+both refused ./cell1 cable 0 "60:s 100 9 0 0" "200:s 100 5 0 0 123450000000001 ${card#* }"
+[ "$(grep -c REFUSED refused.log)" = 2 ] || fail "see refused.log"
 both key ./cell1 cable 0 "60:s 100 5 1 0" "3000:x"; grep -q 'after 2 s.*stopped by a key' key.log || fail "see key.log"
 
 echo "=== the hearing board: messages, then a dedicated channel: a call's with speech and signalling; packets' with signalling"

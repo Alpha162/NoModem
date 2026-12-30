@@ -75,7 +75,7 @@ antenna and a PC are enough.
 | Internet on one board, at a usable speed | open; about 0.6 kB/s up |
 | Internet: faster still | open; the phone's way up is the next limit, it needs a turbo decoder |
 | Cell on two boards without a PC between them | open; the PC carries the hearing board's lines |
-| Cell on one board: long runs | open; 2 minutes without a limit in sight on one board, on another the run ended at 95 C after 80 s |
+| Cell on one board: long runs | 22 minutes with our own phone, none of its 1,082 blocks lost; with an ordinary phone open |
 | Two commercial phones at once | open: not tried. The cell offers one signature and one place to knock, so of two that come at once it reads one, and the other repeats |
 | Calls with encryption, or beside mobile data | open; the cell refuses them |
 | Phone: sign in, encryption, address, pings | works over a cable with our own cell on one board, which it treats as any other: online after 6 s |

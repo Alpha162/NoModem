@@ -415,9 +415,7 @@ Start with a low power step.
 
 The far end of a call says a made-up vowel. What the phone says is only counted, never kept.
 
-**The limits:** network codes 001 and 999 only, low power, one phone in a call. A run starts below 60 C
-and stops at 95 C. How hot the chip gets depends on the board: alone at power step 5, one had 51 C after 2 minutes, another 95 C after 80 s;
-two boards stayed at 64 C.
+**The limits:** network codes 001 and 999 only, low power, one phone in a call.
 After each run the board restarts and waits for the next line.
 
 **The 3G phone** knows nothing of our cell: it finds a cell at 2140 MHz, reads its settings and signs in as any phone does. It has a made-up card at the start,

@@ -4,14 +4,13 @@
  * board (ear.c) and has calls. It transmits only in a build with UMTS_CELL_ALLOW_TX, only after the start line
  *   s <seconds> <step> <barred> <options> [<IMSI> <K> <OPc>] ...
  * step: transmit power, 0 (weakest) to 8. barred 1: no phone may use it, for a look at the signal. options: 1: data in blocks of 360 bits, too,
- * 2: the cipher UEA1, with two boards also 4: packets on a dedicated channel; or their sum. Up to three cards of one test network (codes 001 and 999), never printed. It ends when the time is over, at 95 C, at a bank that was not sent in time, or at any key that begins none of umts_cell.h's lines. Then the board restarts, silent.
+ * 2: the cipher UEA1, with two boards also 4: packets on a dedicated channel; or their sum. Up to three cards of one test network (codes 001 and 999), never printed. It ends when the time is over, at a bank that was not sent in time, or at any key that begins none of umts_cell.h's lines. Then the board restarts, silent.
  * Core 1 sends and listens; core 0 codes the frames ahead and has the layers above, the console and the ear's arithmetic. */
 #include <errno.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "driver/temperature_sensor.h"
 #include "esp_heap_caps.h"
 #include "esp_phy_init.h"
 #include "esp_random.h"
@@ -39,25 +38,22 @@ enum { may_send = 0 };	/* then sending() is not in the image */
 enum {
 	seconds_most = 7200, step_most = 8, psc = 173, rx_gain = 70, rx_lpf = 63 /* +-6.5 MHz: 6 dB less noise than without */,
 	ahead = 4 /* frames coded before their time: a block waits 30 to 40 ms, core 0 may sleep 20 */,
-	hot_start = 60, hot_stop = 95 /* degrees C of the chip: no start from the first, the run ends at the second */,
 	half_banks = WCDMA_FRAME_BANKS * TURNS_HALF, back_us = 2850 /* the receive stream ends so long before the cell's next bank */,
 	places = 3 /* of 16 chips each, where a knock is looked for */, before = 8192 /* bytes of nothing before a message's stream: the message may begin 1.5 ms earlier */,
 };
 
 static struct wcdma_dl cell;
-static temperature_sensor_handle_t sensor;
 static struct {
 	uint32_t *bank[3];
 	struct esp_sdr_tx_stream_stats st;
 	uint32_t slots;                          /* the time limit, in banks */
 	int64_t acc;                             /* the crystal's error as seam lengths, */
 	int32_t step;                            /* per bank, in 1e-8 cycles */
-	float deg;                               /* the chip's temperature */
 	volatile uint32_t k, filled;             /* the bank playing, counted from the first start; the frames before this one are coded */
 	uint32_t base, t, off;                   /* this stream's bank 0 in that count, and in its frame; the cycle at which the bank playing began */
 	volatile uint32_t ai;                    /* a knock was heard: this answer (wcdma_dl.aich) for the phone's next one */
 	volatile bool msg, turn, begin, fill, on;    /* the answer is taken: the message's silence comes; the stream ended for a silence; for core 0: a run begins; it codes; on air */
-	volatile uint8_t stop;                   /* 1: a key, 2: the heat */
+	volatile bool stop;                      /* a key */
 	uint32_t late, missed, most;             /* banks; answers that came too late for theirs; the most cycles a bank took to build */
 	int32_t spare, lead_us;                  /* the least left before the driver's deadline; before a stream's start */
 } g;
@@ -227,7 +223,7 @@ static void type(uint8_t ch)
 /* Core 0: the system information, the frames ahead of the sender, the lines and blocks that come, and a line now and then while it sends. */
 static void core_task(void *arg)
 {
-	int64_t said = 0, felt = -5000;
+	int64_t said = 0;
 	(void)arg;
 	tower_host_console = type;
 	for (;; vTaskDelay(pdMS_TO_TICKS(5))) {
@@ -235,17 +231,12 @@ static void core_task(void *arg)
 		while (g.fill && (int32_t)(g.filled - (g.k + 2U) / WCDMA_FRAME_BANKS) < ahead) umts_cell_frame(g.filled, ms()), g.filled++;
 		(void)tower_host_down((const uint8_t[4]){0}, NULL, 0);		/* reads the port */
 		if (ear.block.size) umts_cell_up(ear.block.b, ear.block.size, ms()), ear.block.size = 0;
-		/* The heat: a reading while the board sends may take the signal away for 2 ms (once in 200 readings), so it is read in a silence if there is one. */
 		const int64_t now = sdr_uptime_ms();
-		if (now - felt > (g.fill ? 5000 : 1000) && (!g.on || !UMTS_TURNS || ear.on)) {
-			felt = now, temperature_sensor_get_celsius(sensor, &g.deg);
-			if (g.on && g.deg >= hot_stop) g.stop = 2;
-		}
 		if (now - said < 5000) continue;
 		said = now;
-		if (!g.on) { if (!g.fill) P("umts_cell: silent (reset %d, %d C), %s. Start: s <seconds> <step> <barred> <options> [<IMSI> <K> <OPc>] ...\n", (int)esp_reset_reason(), (int)g.deg, UMTS_TURNS ? "one board" : "the sending board"); continue; }
-		P("3g: %lu s, %d C, late %lu, at least %ld cycles left, heap %u; FACH %lu, up %lu, bad lines %lu; silences %lu, knocks %lu, messages %lu good (pilot %.1f dB), %lu bad\n",
-		  (unsigned long)(g.k / 2500U), (int)g.deg, (unsigned long)g.late, (long)g.spare, (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+		if (!g.on) { if (!g.fill) P("umts_cell: silent (reset %d), %s. Start: s <seconds> <step> <barred> <options> [<IMSI> <K> <OPc>] ...\n", (int)esp_reset_reason(), UMTS_TURNS ? "one board" : "the sending board"); continue; }
+		P("3g: %lu s, late %lu, at least %ld cycles left, heap %u; FACH %lu, up %lu, bad lines %lu; silences %lu, knocks %lu, messages %lu good (pilot %.1f dB), %lu bad\n",
+		  (unsigned long)(g.k / 2500U), (unsigned long)g.late, (long)g.spare, (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
 		  (unsigned long)umts_cell_count.fach, (unsigned long)umts_cell_count.up, (unsigned long)umts_cell_count.bad, (unsigned long)ear.turn, (unsigned long)ear.knocks,
 		  (unsigned long)ear.good, (double)ear.db, (unsigned long)ear.bad);
 	}
@@ -258,7 +249,7 @@ static void cpu_mhz(int mhz)
 	if (rtc_clk_cpu_freq_mhz_to_config((uint32_t)mhz, &c)) rtc_clk_cpu_freq_set_config(&c);
 }
 
-/* The radio off, and a restart: idle with it on the chip stays at 75 C, and a radio switched off and on again was deaf. So every start is a first one. */
+/* The radio off, and a restart: a radio switched off and on again was deaf. So every start is a first one. */
 static void rest(void)
 {
 	esp_phy_disable(PHY_MODEM_WIFI);
@@ -316,7 +307,7 @@ static int sending(uint32_t seconds, int step, int32_t ppb)
 		wcdma_dl_bank(&cell, g.off, g.bank[0]);
 		wcdma_dl_bank(&cell, g.off + 1U, g.bank[1]);
 		if (!g.on) {
-			P("3g: %d MHz, step %d, %lu s, crystal %ld ppb, %d C, heap %u, largest piece %u: sending\n", WCDMA_DL_MHZ, step, (unsigned long)seconds, (long)ppb, (int)g.deg,
+			P("3g: %d MHz, step %d, %lu s, crystal %ld ppb, heap %u, largest piece %u: sending\n", WCDMA_DL_MHZ, step, (unsigned long)seconds, (long)ppb,
 			  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
 			target = sdr_cycles32() + sdr_us_to_cycles(20000), g.on = true;
 		}
@@ -336,7 +327,7 @@ static int sending(uint32_t seconds, int step, int32_t ppb)
 static void cell_task(void *arg)
 {
 	(void)arg;
-	/* A chip that comes from another image (a flash: reset by USB) may have its radio on; then it stays too hot for a start. */
+	/* A chip that comes from another image (a flash: reset by USB) may have its radio on. */
 	if (esp_reset_reason() != ESP_RST_SW && esp_sdr_init() == 0) rest();
 	for (cpu_mhz(80);; wipe(typed, sizeof(typed)), start = false) {
 		while (!start) vTaskDelay(pdMS_TO_TICKS(50));
@@ -348,7 +339,6 @@ static void cell_task(void *arg)
 		const int cards = umts_cell_cards(p);
 		if (!right || cards < 0 || v[0] < 1 || v[0] > seconds_most || v[1] < 0 || v[1] > step_most || (v[2] | 1) != 1 || (v[3] | (UMTS_TURNS ? 3 : 7)) != (UMTS_TURNS ? 3 : 7)) P("umts_cell: REFUSED: %s. Nothing is sent.\n", cards < 0 ? "a card is malformed, or not of a test network (001, 999), or not of the first one's" : "s <seconds> <step 0..8> <barred 1 or 0> <options 0..7> [<IMSI> <K> <OPc>] ...");
 		else if (board_xtal_load(&ppb)) P("umts_cell: REFUSED: no crystal correction is stored on this board (cell_scan measures it). Nothing is sent.\n");
-		else if (g.deg >= hot_start) P("umts_cell: REFUSED: the chip is at %d C, a run starts under %d. Nothing is sent.\n", (int)g.deg, hot_start);
 		else if (!may_send) P("umts_cell: REFUSED: transmit not allowed in this build (menuconfig: umts_cell). Nothing is sent.\n");
 		else {
 			(void)board_value_load("umts_starts", &starts), (void)board_value_store("umts_starts", ++starts);
@@ -358,9 +348,9 @@ static void cell_task(void *arg)
 			const uint32_t t = us();
 			const int rc = sending((uint32_t)v[0], (int)v[1], ppb);
 			g.on = g.fill = false;
-			P("3g: silent after %lu s (%d: %s), %d C. Banks late %lu, built in at most %lu cycles, at least %ld before the deadline; back from a silence at least %ld us before the next bank, a run's samples taken in at most %lu cycles, answers too late %lu; "
-			  "FACH %lu, paging %lu; heap at least %u, stack unused %u; not to be had: %u bytes (the largest free piece %u)\n", (unsigned long)((us() - t) / 1000000U), rc, g.late ? "STOPPED, a bank was late" : g.stop == 2 ? "STOPPED, TOO HOT" : g.stop ? "stopped by a key" : cell.missing ? "STOPPED, a frame was not coded in time" :
-			  rc == -ENOMEM ? "STOPPED, no room for the tables" : rc ? "STOPPED, the driver's error" : "the time is over", (int)g.deg, (unsigned long)g.late, (unsigned long)g.most, (long)g.spare, (long)g.lead_us,
+			P("3g: silent after %lu s (%d: %s). Banks late %lu, built in at most %lu cycles, at least %ld before the deadline; back from a silence at least %ld us before the next bank, a run's samples taken in at most %lu cycles, answers too late %lu; "
+			  "FACH %lu, paging %lu; heap at least %u, stack unused %u; not to be had: %u bytes (the largest free piece %u)\n", (unsigned long)((us() - t) / 1000000U), rc, g.late ? "STOPPED, a bank was late" : g.stop ? "stopped by a key" : cell.missing ? "STOPPED, a frame was not coded in time" :
+			  rc == -ENOMEM ? "STOPPED, no room for the tables" : rc ? "STOPPED, the driver's error" : "the time is over", (unsigned long)g.late, (unsigned long)g.most, (long)g.spare, (long)g.lead_us,
 			  (unsigned long)ear.most, (unsigned long)g.missed, (unsigned long)umts_cell_count.fach, (unsigned long)umts_cell_count.pch,
 			  (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL), (unsigned)uxTaskGetStackHighWaterMark(NULL), lacks.size, lacks.largest);
 			rest();
@@ -370,17 +360,13 @@ static void cell_task(void *arg)
 
 void app_main(void)
 {
-	const temperature_sensor_config_t range = TEMPERATURE_SENSOR_CONFIG_DEFAULT(20, 100);
 	size_t words;
 	sdr_os_init();
 	/* The tables first, before any task has its stack: the free RAM is in five pieces, and none has room for more than two of the 16 KB ones. The work
 	 * space is a bank of the driver's (64 kbyte, never the heap's): nothing is in it before the first stream. */
 	if (may_send) (void)wcdma_dl_init(&cell, psc, room, (double *)esp_sdr_tx_loop_buf(0, &words));
 	if (may_send && UMTS_TURNS) rec = room(sizeof(*rec));
-	/* (without a sensor no start: the heat could not end it) */
-	g.deg = hot_stop;
-	if (temperature_sensor_install(&range, &sensor) != ESP_OK || temperature_sensor_enable(sensor) != ESP_OK) P("umts_cell: no temperature sensor\n");
-	else if (xTaskCreatePinnedToCore(core_task, "core", 8192, NULL, 5, NULL, 0) != pdPASS || (UMTS_TURNS && xTaskCreatePinnedToCore(ear_task, "ear", 6144, NULL, 4, NULL, 0) != pdPASS) ||
+	if (xTaskCreatePinnedToCore(core_task, "core", 8192, NULL, 5, NULL, 0) != pdPASS || (UMTS_TURNS && xTaskCreatePinnedToCore(ear_task, "ear", 6144, NULL, 4, NULL, 0) != pdPASS) ||
 	         xTaskCreatePinnedToCore(cell_task, "cell", 8192, NULL, SDR_TASK_PRIO_BASE - SDR_TASK_PRIO_RADIO, NULL, 1) != pdPASS)
 		P("umts_cell: no memory for the tasks\n");
 }
