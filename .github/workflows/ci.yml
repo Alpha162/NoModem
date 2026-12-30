@@ -44,6 +44,7 @@ jobs:
           idf.py -B build build
   host-tests:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: "Tools: 32-bit C library, tshark (reads our messages, shares no code with us), Python's cryptography and numpy"

@@ -145,7 +145,7 @@ enum dect_what dect_mac_heard(struct dect_mac *m, int type, const uint8_t *contr
 		for (p += 7; (p = next(p, end, &kind, &length)) != NULL; p += length) {
 			if (kind == CLUSTER_BEACON && length >= 4) {
 				m->sfn = p[0], m->beacon_every = periods[(p[2] & 15) < 11 ? p[2] & 15 : 10];
-				m->frame_offset = p[1] & 4 ? p[4 + (p[1] >> 4 & 1)] : 0, beacon = true;
+				m->frame_offset = p[1] & 4 && length > 4 + (p[1] >> 4 & 1) ? p[4 + (p[1] >> 4 & 1)] : 0, beacon = true;
 			}
 			if (kind == RACH_RESOURCE && length >= 5) {
 				const bool again = p[0] >> 3 & 3 && length >= 7;
@@ -154,6 +154,7 @@ enum dect_what dect_mac_heard(struct dect_mac *m, int type, const uint8_t *contr
 			}
 		}
 		if (!beacon || (!open && !m->linked)) return DECT_NOTHING;
+		if (!m->rach.every) m->rach.every = 1;	/* its message stood before the beacon's */
 		m->network = network, m->peer = device, m->peer_id = (uint16_t)id, m->n.beacons++;
 		return DECT_BEACON;
 	}
@@ -164,7 +165,7 @@ enum dect_what dect_mac_heard(struct dect_mac *m, int type, const uint8_t *contr
 		bool places = false;
 		for (p += 10; (p = next(p, end, &kind, &length)) != NULL; p += length) {
 			if (kind == REQUEST && m->fixed && (!m->linked || from == m->peer)) what = DECT_REQUEST;
-			if (kind == RESPONSE && !m->fixed) what = p[0] >> 7 ? DECT_RESPONSE : DECT_REFUSED;
+			if (kind == RESPONSE && !m->fixed && length) what = p[0] >> 7 ? DECT_RESPONSE : DECT_REFUSED;
 			if (kind == RELEASE && m->linked && from == m->peer) what = DECT_RELEASE;
 			if (kind == ALLOCATION && length >= 8 && p[0] >> 6 == 3 && !(p[0] & 0x10)) {
 				m->share.down = p[2], m->share.down_length = (uint8_t)((p[3] & 127) << (p[3] >> 7)), m->share.up = p[4], m->share.up_length = (uint8_t)((p[5] & 127) << (p[5] >> 7));

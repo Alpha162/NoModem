@@ -50,10 +50,15 @@ phone and as the cell. This is where it stands today:
 
 ✅ works with equipment we did not build · 🟡 partly, or only between our own boards · ⬜ not yet · – does not apply
 
+**All features** counts the ✅ in a longer list of 15 (also encryption, IP address, 10 minutes on one link, coming back after a lost link and
+more); 🟡 counts as nothing. What was measured is in the [roadmap](docs/roadmap.md). DECT "data" so far is test data and short messages
+between two of our own boards, no internet yet.
+
 **Phone** (STA) = the chip joins a network. **Cell** (AP) = phones join the chip. [Help it reach 100 %](#help-it-reach-100-).
 
 **NB-IoT** is the slow, narrow 4G for sensors: a SIM and an operator as on a phone, but only 200 kHz wide. **DECT NR+** is a 5G radio
-without operator and SIM: the devices build their own network in a band that needs no licence in Europe (1880 to 1900 MHz).
+without operator and SIM: the devices build their own network between 1880 and 1900 MHz. Approved DECT devices may use this band in Europe
+without a licence. This board is not one: it sends in a lab build only, over a cable.
 
 ## How it works
 
