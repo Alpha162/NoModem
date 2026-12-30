@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [cell_scan, lte_sockets, cell_tower, nr_phone, nr_cell, umts_phone, umts_cell, nb_cell]
+        app: [cell_scan, lte_sockets, cell_tower, nr_phone, nr_cell, umts_phone, umts_cell, nb_cell, dect]
         cell_20mhz: [""]
         umts_part: [""]
         include:
@@ -104,3 +104,6 @@ jobs:
         run: sh components/tower/umts/host/run.sh
       - name: "NB-IoT cell: signals up and down (its made-up device needs pycrate, which is not here)"
         run: sh components/tower/nb/host/run.sh
+      - name: "DECT NR+: both sides of a link in simulated time"
+        timeout-minutes: 15
+        run: sh components/common/dect/host/run.sh
