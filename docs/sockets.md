@@ -67,7 +67,7 @@ event handler.
 | `lte_netif_has_sim()` | True when a SIM is loaded. | none |
 | `lte_netif_start(lte)` | Brings the radio up (tens of ms), then signs in and keeps signing in on its own task. | `ESP_ERR_INVALID_STATE` already started or no SIM; `ESP_ERR_NOT_ALLOWED` transmit not allowed; `ESP_ERR_NO_MEM`; `ESP_FAIL` radio did not come up; `ESP_ERR_INVALID_ARG` not an LTE interface |
 | `lte_netif_stop(lte)` | Ends the link and stops; `LTE_EVENT_STOPPED` follows (usually within 2 s). | none |
-| `lte_netif_send_text(number, text)` | Sends a text message, at most 160 letters, on this link or the next one; `LTE_EVENT_TEXT_DONE` follows. Needs `texts = true` in the config. Tried on our own cell only. | `ESP_ERR_INVALID_ARG` too long or no `texts`; `ESP_ERR_INVALID_STATE` the last one is not done |
+| `lte_netif_send_text(number, text)` | Sends a text message in UTF-8, at most 459 letters, on this link or the next one; over 160 letters go in up to three parts. Letters outside the GSM alphabet become `?`. `LTE_EVENT_TEXT_DONE` follows. Needs `texts = true` in the config. Tried on our own cell only. | `ESP_ERR_INVALID_ARG` too long or no `texts`; `ESP_ERR_INVALID_STATE` the last one is not done |
 | `lte_netif_stats(&out)` | Packet and sign-in counters. | none |
 
 ## Events
@@ -80,7 +80,7 @@ event handler.
 | `IP_EVENT_PPP_GOT_IP` | the same moment (standard event) | `ip_event_got_ip_t` |
 | `IP_EVENT_PPP_LOST_IP` | the link ended | `ip_event_got_ip_t` |
 | `LTE_EVENT_DISCONNECTED` | a sign-in failed or a link ended | reason (`lte_ue_err_text(reason)`), whether it had an address, whether a new sign-in follows |
-| `LTE_EVENT_TEXT` | a text message came | its sender's number, the text |
+| `LTE_EVENT_TEXT` | a text message came, a long one whole | its sender's number or name, the text in UTF-8 (up to 480 bytes) |
 | `LTE_EVENT_TEXT_DONE` | the network has our text, or it did not go through | `bool` |
 | `LTE_EVENT_STOPPED` | stopped: after `lte_netif_stop`, or an error retrying cannot fix | none |
 
@@ -89,11 +89,16 @@ every 10 failures in a row it waits 10 s (both in `menuconfig`). It stops for go
 supported, or the network refusing the SIM three times in a row.
 
 **A release by the network is no link end.** Networks let a phone go that has been quiet for some 10 s. The interface stays up and
-keeps its address and connections. For 60 s after its last packet (menuconfig: "Stay connected this long") the phone connects
-again at once. Then it rests: its next packet or text message brings it back and waits a few seconds, and until then nothing
-sent to the phone reaches it. An app that needs every packet to be quick sends a small one of its own every 8 s: some 300 KB a day.
+keeps its address and connections. The phone rests and listens for the network's call (paging): a packet or a text message, its own
+or one for it, brings it back, which takes one to a few seconds. An app that needs every packet to be quick sends a small one of its
+own every 8 s: some 300 KB a day.
 
-**Silent links are given up.** If 3 or more packets were handed to the link and nothing came down for 15 s, the library
+**After a crash it comes back by itself.** The SIM and the session stay in RTC memory while the library runs, with a checksum. After a
+crash or a watchdog's reset `lte_netif_create` loads them again, and `lte_netif_start` goes on where the link was; after three crashes
+in 10 minutes it stays off. They are wiped at a stop, a normal restart and power-on. To switch this off: `menuconfig` → "LTE network
+interface".
+
+**Silent links are given up.** If 3 or more packets in a row went out and nothing at all came down for 15 s, the library
 ends the link and signs in again (reason "the network stopped answering"). If the next link goes silent too, the
 time doubles (up to 16 times). The time is `dead_link_s` in the config
 (0 = never; use 0 if your app only sends, or talks to peers that may stay silent).
@@ -113,7 +118,9 @@ after the next "got IP".
 | Reliability | Expect lost packets: retry UDP; TCP retries by itself while the link lasts. |
 | IP | IPv4 only. |
 | CPU | The radio task owns core 1 during a sign-in and a link; run your tasks on core 0. |
-| Memory | Lowest free internal heap during the example app: about 37 KB; at 20 MHz about 15 KB. |
+| Memory | Lowest free internal heap during the example app: about 37 KB; at 20 MHz about 12 KB. |
+| Other cells | The cell must send with two antenna ports. At 10 MHz its middle must be on a whole MHz. Tested against srsRAN's own receiver and transmitter on a PC; on the air only with the cells named in the [README](../README.md). |
+| Phone calls | None. Real 4G calls need a second sign-in and a call server (IMS), which this project does not have. |
 | Missing | Cell search, roaming, power saving, IPv6. Web pages and TLS are too slow to be practical. |
 
 **On a 20 MHz cell: small exchanges well, large downloads slow.** DNS, MQTT and short requests are what it is made for. LTE

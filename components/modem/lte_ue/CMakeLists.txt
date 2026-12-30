@@ -10,7 +10,7 @@ if(CONFIG_LTE_CELL_20MHZ)
 endif()
 
 idf_component_register(SRCS ${srcs_20} "lte_ue_api.c" "lte_ue_access.c" "lte_ue_setup.c" "lte_ue_session.c"
-                            "s3_lte_attach.c" "s3_lte_dl.c" "s3_lte_nas.c" "s3_lte_up.c"
+                            "s3_lte_attach.c" "s3_lte_msg4.c" "s3_lte_dl.c" "s3_lte_nas.c" "s3_lte_up.c"
                             "s3_softsim.c" "s3_softsim_provision.c"
                             "${uicc}/utils/ss_profile.c"
                             "${uicc}/src/softsim/milenage/milenage.c"
@@ -18,8 +18,8 @@ idf_component_register(SRCS ${srcs_20} "lte_ue_api.c" "lte_ue_access.c" "lte_ue_
                        # ".": the apps' attach and the netif's bring-up use the private headers.
                        INCLUDE_DIRS "include" "."
                        PRIV_INCLUDE_DIRS "${uicc}/include" "${uicc}/src/softsim" "../../common/lte_phy" "${scan}"
-                       REQUIRES lte_phy esp_sdr sdr_os phy10 lte_sec
-                       PRIV_REQUIRES board_xtal lte20 sms) # board_xtal: crystal setting 0 (auto), the scanner's stored value
+                       REQUIRES lte_phy esp_sdr sdr_os phy10 lte_sec sms
+                       PRIV_REQUIRES board_xtal lte20) # board_xtal: crystal setting 0 (auto), the scanner's stored value
 
 if(CONFIG_LTE_CELL_20MHZ)
   set_source_files_properties("${scan}/pss.c" "${scan}/sss.c" PROPERTIES COMPILE_OPTIONS "-O2;-ffast-math")

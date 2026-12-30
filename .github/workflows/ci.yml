@@ -86,6 +86,8 @@ jobs:
         run: sh components/tower/core/host/inet_test.sh
       - name: "4G cell: signal processing, FFT, turbo decoder"
         run: sh components/tower/enb/host/run.sh
+      - name: "Text messages: alphabets, long ones, copies, memory full"
+        run: sh components/common/sms/host/run.sh
       - name: "4G phone: lost messages, no packet after a release"
         run: sh components/modem/lte_ue/host/srb1_loss_test.sh
       - name: "4G phone: simulation, 10 MHz"

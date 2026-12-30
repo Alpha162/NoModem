@@ -41,7 +41,11 @@ antenna and a PC are enough.
 | Ping and DNS answered over the radio | works with one Android phone |
 | Internet through a PC (`scripts/lab/internet.py`) | works with one Android phone, about 6 kB/s down and 4 kB/s up |
 | Text messages, back from idle | work with one Android phone, over a cable |
-| Our own S3 phone on our own cell | works over a cable with two build options of the cell ([how to](getting-started.md)): sign-in, name lookups, text messages both ways, back from idle; earlier one link of 12 minutes |
+| Our own S3 phone on our own cell | works over a cable with two build options of the cell ([how to](getting-started.md)): sign-in, name lookups, text messages both ways, also long ones and with special letters, back from idle when the cell calls |
+| Our own phone when a cell lets it go | open: it leaves without confirming the release (36.331 5.3.8.3). Our cell repeats it for about a second and cannot hear the phone come back meanwhile |
+| Our own cell, more like an ordinary one | next: all pilots in the subframe it pages in, and grants in more than one subframe of a frame. Then the phone's code for our cell alone can go (`raster`, `rach_late`, the silent pilots in `esp_sdr_dl_track_cfo`) |
+| Phone: other makers' cells | 20 MHz: one lab base station. 10 MHz: open since the code changed; two antenna ports only |
+| Phone: real calls | not planned: they need a call server (IMS) |
 
 ## 5G (`apps/nr_cell`, `apps/nr_phone`, lab only)
 

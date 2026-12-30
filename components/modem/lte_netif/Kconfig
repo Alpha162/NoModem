@@ -46,4 +46,12 @@ menu "LTE network interface"
             ended this way. Set 0 for an application that only sends, or that talks to peers that may
             stay silent.
 
+    config LTE_NETIF_BACK_AFTER_CRASH
+        bool "Come back by itself after a crash"
+        default y
+        help
+            A copy of the SIM stays in RTC memory while the library runs. After a panic or a watchdog reset, three times in ten
+            minutes at most, it is loaded again and the link goes on. It is wiped when read, at a stop and at every other start.
+            No: the SIM is gone after a crash, too.
+
 endmenu
