@@ -119,7 +119,7 @@ antenna and a PC are enough.
 |---|---|
 | Signal and messages | done on a PC, both ways against [DECT-NR-Plus-SDR](https://github.com/maximpenner/DECT-NR-Plus-SDR), an independent program |
 | Two boards: beacon, sign-in, data both ways | done over a cable, with numbered pieces of data; no internet yet |
-| Lost packets repeated, all data in order | done over a cable, one board at the end of its range: 10 minutes, about 26,400 and 27,400 pieces, all right and in order |
+| Lost packets repeated, all data in order | done over a cable, one board at the end of its range: 10 minutes, twice, the last time about 26,900 and 29,600 pieces, all right and in order |
 | Two boards for 10 minutes without losing the link | done, one run |
 | With another maker's device | open |
 | Listening until the moment of sending | open; the radio's turn leaves a gap of 0.04 ms at best, 0.15 ms now, which the standard does not allow |
