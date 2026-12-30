@@ -75,11 +75,19 @@ antenna and a PC are enough.
 | Internet on one board, at a usable speed | open; about 0.6 kB/s up |
 | Internet: faster still | open; the phone's way up is the next limit, it needs a turbo decoder |
 | Cell on two boards without a PC between them | open; the PC carries the hearing board's lines |
-| Cell on one board: long runs | open; 2 minutes without a limit in sight on one board, on another the run ended at 95 C after 80 s |
-| Two commercial phones at once | open; one together with our own phone worked with an older test program |
+| Cell on one board: long runs | 22 minutes with our own phone, none of its 1,082 blocks lost; with an ordinary phone open |
+| Two commercial phones at once | open: not tried. The cell offers one signature and one place to knock, so of two that come at once it reads one, and the other repeats |
 | Calls with encryption, or beside mobile data | open; the cell refuses them |
-| Phone: sign in to a cell that is not ours | open; it knows our own cell's timetable only |
-| Phone: text messages, calls | open |
+| Phone: sign in, encryption, address, pings | works over a cable with our own cell on one board, which it treats as any other: online after 6 s |
+| Phone: sockets (names, UDP, TCP), text messages both ways, back after a lost link | works on the same cell; a small web page came at 0.35 kB/s. Texts of up to 330 letters, in parts. "There is room again" after a refused text: on a PC only |
+| Phone: 10 minutes on one link | done on the same cell: 121 of 121 pings answered, 22 minutes on one link |
+| Phone: sign in to a cell that is not ours | open: none was at hand. On a PC it signs in to a cell with quite other settings, and reads the channels of a third |
+| Phone: calls, fast internet, cells that put phones on a dedicated channel at once | not possible with one radio: there a phone sends and hears at the same time |
+| Phone: its crystal drifts with the chip's temperature | followed: 2 ppm in 22 minutes on the board, 10 ppm in 50 s on a PC |
+| Cell: its crystal drifts with the chip's temperature | open: it sends with the value stored on the board. A phone that is connected follows; one that searches may find it late, if it is several ppm off |
+| Phone: the repeated registration of a phone that rests for long (often about an hour) | open; the network may then forget it, and it signs in anew with its next packet |
+| Phone: a cell that says "CM service accept" to a text on an open connection, as real networks may | written by the standard, not tested: our cell never says it, it changes the keys instead |
+| Phone: UEA2 and UIA2, common channels under spreading factor 64, frequencies other than 2140 MHz | open |
 
 Reports help too: a [scan report](../.github/ISSUE_TEMPLATE/scan-report.yml) or a
 [board report](../.github/ISSUE_TEMPLATE/board-report.yml) tells which boards, antennas and bands work.
