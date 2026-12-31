@@ -497,7 +497,7 @@ static void typed(uint8_t ch)
 	if (text) sdr_console_printf("text: to %s: %d\n", to, tower_text(&g_net, to, text));
 }
 
-/* No phone is connected and a text waits for an idle one: its page, in subframe 9 of the frame after the next. Made as a
+/* No phone is connected and a text or a packet waits for an idle one: its page, in subframe 9 of the frame after the next. Made as a
  * Msg4, in det.c and det.y; the overlay is free then. */
 static void page(void)
 {
@@ -589,10 +589,11 @@ static void detect_task(void *arg)
 #endif
 	for (;;) {
 		sdr_sem_take(&g_found);
-#ifdef TOWER_HOST	/* it reads the port itself while a phone is connected */
-		if (!tower_conn_live(&g.conn))
+#ifdef TOWER_HOST	/* it reads the port, what is typed, too */
+		if (!tower_conn_live(&g.conn)) (void)tower_host_down((const uint8_t[4]){0}, NULL, 0);
+#else
+		for (int ch; (ch = sdr_console_getc()) >= 0;) typed((uint8_t)ch);
 #endif
-			for (int ch; (ch = sdr_console_getc()) >= 0;) typed((uint8_t)ch);
 		if (g.kind == M4_NEXT) {
 			pump();
 			sdr_atomic_set(&g.busy, 0);
