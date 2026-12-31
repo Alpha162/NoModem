@@ -59,7 +59,7 @@ frequency, because the 16 MS/s capture folds them onto each other. The scanner r
 > you. Hide them before you post a scan (the issue template reminds you).
 
 **Crystal:** each scan measures the board's crystal on the strongest cell it decoded, and stores the value in the
-board's flash (NVS) when it is new or moved by more than 1 ppm. The connecting firmwares use it automatically
+board's flash (NVS) with the chip's temperature, one value per 8 °C. The connecting firmwares use it automatically
 (below, "Crystal correction"). Flashing another firmware keeps it; erasing the whole flash removes it. A scan
 starts with a ±50 kHz search (any board), then narrows to ±15 kHz once the crystal is known.
 
@@ -238,6 +238,10 @@ above.
 
 The phone follows the crystal as the chip warms and cools. A 20 MHz build finds its cell within about 6 ppm of the starting value
 and stores what it learned; a 10 MHz build within about 8 ppm, and it starts from the stored value again after a reset.
+
+A cell has nobody to follow: it takes the correction for the chip's temperature from the stored values, at the start and then four
+times a second while it sends. The curve between and beyond them is the one of two measured boards: down by 0.13 ppm per °C at most, lowest at 78 °C, up again above.
+One value is enough for about 1 ppm; with a cold and a warm scan it is better. A value stored by older firmware has no temperature: scan again.
 
 ### When it does not work
 

@@ -113,6 +113,7 @@ static void cell(char *line)
 	if (rc == 0) rc = esp_sdr_init();
 	if (rc == 0) rc = esp_sdr_tx_set_lpf(0, 0);
 	if (rc == 0) rc = esp_sdr_set_freq_corr_ppb(ppb);
+	board_xtal_watch(ppb, esp_sdr_follow_ppb);
 	P("nr_cell: idf %s, network %03d-%0*d, %d cards, PCI %d, %d blocks, %d MHz down, %d up, crystal %ld ppb%s, SIB1 %d bytes, heap %u: start %d\n", IDF_VER, gnb.sib.mcc, gnb.sib.mnc_digits,
 	  gnb.sib.mnc, n, gnb.pci, gnb.prbs, NR_GNB_DL_MHZ, NR_GNB_UL_MHZ, (long)ppb, given || stored ? "" : " (NONE STORED)", gnb.sib1_bytes, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), rc);
 	if (rc == 0) rc = nr_gnb_run(&gnb, cores, gain, rx_gain, seconds, poll);

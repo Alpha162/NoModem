@@ -149,6 +149,7 @@ static void tower_task(void *arg)
 	int ret = esp_sdr_init();
 	if (ret == 0) ret = esp_sdr_tx_set_lpf(0, 0);
 	if (ret == 0 && ppb != 0) ret = esp_sdr_set_freq_corr_ppb(ppb);
+	board_xtal_watch(ppb, esp_sdr_follow_ppb);
 	if (ret == 0) ret = enb_m4_init(TOWER_DL_MHZ, M4_UL_MHZ, M4_RX_GAIN);
 	if (ret != 0) {
 		sdr_console_printf("cell_tower: radio start failed (%d, heap_int_free=%u largest=%u)\n", ret,

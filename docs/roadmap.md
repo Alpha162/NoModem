@@ -43,7 +43,6 @@ antenna and a PC are enough.
 | Text messages, back from idle | work with one Android phone, over a cable |
 | Our own S3 phone on our own cell | works over a cable with two build options of the cell ([how to](getting-started.md)): sign-in, name lookups, text messages both ways, also long ones and with special letters, back from idle when the cell calls (7 of 7 times, 1 s after the text was sent) |
 | Our own phone when a cell lets it go | open: it leaves without confirming the release (36.331 5.3.8.3). Our cell repeats it for about a second and cannot hear the phone come back meanwhile |
-| Phone and cell disagree about the end of the sign-in | open, seen in the simulation only: the phone's last sign-in message is lost, it counts itself connected, and the cell still waits. The app's watch for a silent link should end that |
 | Our own cell, more like an ordinary one | next: all pilots in the subframe it pages in, and grants in more than one subframe of a frame. Then the phone's code for our cell alone can go (`raster`, `rach_late`, the silent pilots in `esp_sdr_dl_track_cfo`) |
 | Phone: other makers' cells | 20 MHz: one lab base station. 10 MHz: open since the code changed; two antenna ports only |
 | Phone: real calls | not planned: they need a call server (IMS) |
@@ -86,7 +85,7 @@ antenna and a PC are enough.
 | Phone: calls, fast internet | not by the standard with one radio: on a dedicated channel a phone sends and hears at the same time |
 | Phone: cells that put phones on a dedicated channel at once | open. In a simulation with a strict cell one radio is enough for the signalling: it sends 9 of the 15 slots of each frame and hears 5; 510 of 510 text messages in five runs of 10 minutes. It needs at least 3.5 dB more power up and 8 to 9 dB more down, cannot follow the cell's power commands as the standard asks, and is for a cable or a phone that stands still. Missing: the setup straight onto that channel, two boards for a cell of our own, and a real 3G cell as proof |
 | Phone: its crystal drifts with the chip's temperature | followed: 2 ppm in 22 minutes on the board, 10 ppm in 50 s on a PC |
-| Cell: its crystal drifts with the chip's temperature | open: it sends with the value stored on the board. A phone that is connected follows; one that searches may find it late, if it is several ppm off |
+| Cell: its crystal drifts with the chip's temperature | followed by the values stored over the temperature ([how to](getting-started.md)): an NB-IoT cell is found from a cold start |
 | Phone: the repeated registration of a phone that rests for long (often about an hour) | open; the network may then forget it, and it signs in anew with its next packet |
 | Phone: a cell that says "CM service accept" to a text on an open connection, as real networks may | written by the standard, not tested: our cell never says it, it changes the keys instead |
 | Phone: UEA2 and UIA2, common channels under spreading factor 64, frequencies other than 2140 MHz | open |
@@ -109,7 +108,7 @@ antenna and a PC are enough.
 | Cell: a weak signal | open: nothing is repeated, so it does not reach the places NB-IoT is made for |
 | Cell: long sleep (PSM, eDRX), fewer and shorter turns of the radio | open |
 | Cell: several devices at once | open: a second one that signs in takes the place of the first. Up to three cards are known |
-| Cell: its crystal drifts with the chip's temperature | open: it sends with the value stored on the board. On one board the crystal moves by about 4 ppm between cold and warm, too much for a modem that searches; let such a board send for a minute first. A connected device follows. A correction by the chip's temperature is in work, for all cells |
+| Cell: its crystal drifts with the chip's temperature | followed by the values stored over the temperature ([how to](getting-started.md)): an NB-IoT cell is found from a cold start |
 | Cell: beside a 4G carrier or in it, two antennas, uplink tones of 3.75 kHz, several tones at once | open; the cell announces that it has none of it |
 | Phone | not begun |
 
