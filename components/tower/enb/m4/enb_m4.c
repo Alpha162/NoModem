@@ -79,6 +79,7 @@ _Static_assert(M4_DCCH_TBS / 8 == TOWER_CONN_TBS && ENB_DL1A_TBS_MAX / 8 == TOWE
 
 static struct {
 	struct enb_prach det;
+	int32_t ppb;		/* the correction the cfo_hz are for */
 	struct enb_pusch_cfg msg3_cfg, late_cfg;   /* a Msg3's first transmission (subframe 6); its third (subframe 2, RV 3) */
 	uint32_t dl_mhz, ul_mhz;
 	sdr_atomic_t busy;        /* the detection task owns det.y */
@@ -317,6 +318,13 @@ static void schedule_grant(void *work, uint32_t earliest)
 			   (unsigned long)(out - in), (unsigned long)in, (unsigned long)(grant & 3U), g.grant0.ndi, g.grant0.tpc - ENB_TPC_HOLD);
 }
 
+/* The UE locks its uplink to our downlink: what is left is the two LOs' rounding (36.101 duplex scaling). */
+static double lo_rest(void)
+{
+	g.ppb = esp_sdr_get_freq_corr_ppb();
+	return (double)esp_sdr_lo_residual_at_hz(g.dl_mhz) * g.ul_mhz / g.dl_mhz - esp_sdr_lo_residual_at_hz(g.ul_mhz);
+}
+
 /* Radio core, in the gap after subframe 0 (5): capture subframe 1 (6, when a Msg3 is due; 2 for a Msg3's third
  * transmission) on the uplink, run the front end (the PRACH's, or a PUSCH's / the SR's while one is due). */
 static unsigned gap(void *user, uint32_t sf, uint32_t next, uint64_t t_sf)
@@ -356,6 +364,11 @@ static unsigned gap(void *user, uint32_t sf, uint32_t next, uint64_t t_sf)
 	if (!sdr_atomic_cas(&g.busy, 0, 1)) {
 		g.skipped++;
 		return 0;
+	}
+	if (g.ppb != esp_sdr_get_freq_corr_ppb()) {	/* it follows the temperature: the rest moves, a phone's own offset stays */
+		const double rest = lo_rest() - g.det.cfg.cfo_hz;
+		double *const all[] = {&g.det.cfg.cfo_hz, &g.msg3_cfg.cfo_hz, &g.late_cfg.cfo_hz, &g.ue[0].block.cfo_hz, &g.ue[0].sr.cfo_hz};
+		for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); i++) *all[i] += rest;
 	}
 	struct esp_sdr_rx_burst burst = {0};
 	uint64_t t0 = 0;
@@ -712,16 +725,15 @@ int enb_m4_init(uint32_t dl_mhz, uint32_t ul_mhz, int rx_gain)
 	free(g_msg4);
 	g_rar = g_msg4 = NULL;
 	struct enb_prach_cfg cfg = ENB_PRACH_CFG_DEFAULT;
-	/* The UE locks its uplink to our downlink: what is left is the two LOs' rounding (36.101 duplex scaling). */
-	cfg.cfo_hz = (double)esp_sdr_lo_residual_at_hz(dl_mhz) * ul_mhz / dl_mhz - esp_sdr_lo_residual_at_hz(ul_mhz);
 	cfg.delay_offset_us = M4_DELAY_US;
 	cfg.n_preambles = M4_SEARCH;
 	cfg.threshold = M4_FIND_MIN;
 	g.dl_mhz = dl_mhz;
+	g.ul_mhz = ul_mhz;
+	cfg.cfo_hz = lo_rest();
 	sdr_atomic_set(&g.msg3_frame, -1);
 	sdr_atomic_set(&g.late_frame, -1);
 	sdr_atomic_set(&g.sr_until, 0);
-	g.ul_mhz = ul_mhz;
 	g.msg3_cfg = (struct enb_pusch_cfg){.pci = g.msg3_cfg.pci, .nprb_ul = cfg.nprb, .rb_start = M4_MSG3_RB, .nprb = M4_MSG3_NPRB,
 					    .tbs = 56, .sf = 6, .rnti = M4_TC_RNTI, .cfo_hz = cfg.cfo_hz, .delay_us = M4_DELAY_US};
 	g.late_cfg = g.msg3_cfg;

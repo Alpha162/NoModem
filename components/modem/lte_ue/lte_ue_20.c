@@ -1414,7 +1414,7 @@ static int sync20(void)
  * xtal_keep_ppb from the stored one, so the next boot starts there. */
 static void xtal_keep(void)
 {
-	enum { xtal_keep_ppb = 2000 };	/* the temperature moves it all the time */
+	enum { xtal_keep_ppb = 1000 };	/* from the stored one at this temperature */
 	int32_t stored;
 
 	if (!xtal_learned) return;
