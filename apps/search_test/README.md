@@ -51,6 +51,8 @@ python receive.py /dev/ttyACM0 2120.3 --bursts 100
 python receive.py /dev/ttyUSB0 --slow-uart 2120 --bursts 64
 ```
 
+On Windows, build in an MSYS2 UCRT64 or MINGW64 shell; ports are named `COM20`.
+
 The client uses ESP-SDR v6's raw `CAP` command with rate code 6 (16 MS/s).
 It checks the CRC of each burst before decoding. Native USB uses up to 16,380
 samples. The CYD's serial bridge needed 1 Mbaud and 8,192 samples for reliable
@@ -91,7 +93,9 @@ broadcast-channel validation, for example with `cell_info.py` below. Keep cell i
 `cell_info.py` decodes the MIB and SIB1 of a cell, and with `--si` the SI messages that
 SIB1 lists, all on the computer. It is plain Python with NumPy and pyserial: no compiler needed.
 It needs native USB and ESP-SDR burst firmware with the `CAPPHASE` command (`CAPS` lists it).
-ESP-SDR has it since `b0c24f9`, newer than the version above: install `1e8715f`, used here, the same way.
+ESP-SDR has it since `b0c24f9`, newer than the version above: install `1e8715f`, used here, the same way,
+or use [ESP-SDR's browser flasher](https://espargos.net/espsdr/app/flash.html). Afterwards `VERSION?` should name
+that revision, without `-dirty`. The firmware of `apps/standalone_rx` is older and cannot be used for this.
 
 ```sh
 make check-decode

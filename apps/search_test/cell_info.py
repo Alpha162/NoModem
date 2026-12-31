@@ -180,7 +180,8 @@ def read_cell(args, freq, pool):
     with serial.Serial(args.port, 2000000, timeout=2, write_timeout=2) as port:
         count = connect(port, False, False)
         if "CAPPHASE" not in command(port, "CAPS").split():
-            raise SystemExit("This needs ESP-SDR burst firmware with CAPPHASE (listed by CAPS)")
+            raise SystemExit("The firmware on the board has no CAPPHASE command. It needs ESP-SDR b0c24f9 or later, for example from\n"
+                             "https://espargos.net/espsdr/app/flash.html\nOn the board now: " + command(port, "VERSION?"))
         if count < lte.USED:
             raise SystemExit(f"This needs bursts of {lte.USED} samples, the board gives {count}")
         try:
@@ -256,7 +257,10 @@ def main():
         for n, freq in enumerate(args.mhz):
             if n:
                 time.sleep(2)
-            kept += read_cell(args, freq, pool)
+            try:
+                kept += read_cell(args, freq, pool)
+            except serial.SerialException as exc:
+                raise SystemExit(f"Serial port {args.port}: {exc}")
     if args.pcap:
         write_pcap(args.pcap, kept)
 

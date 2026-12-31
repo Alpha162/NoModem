@@ -12,6 +12,12 @@
 #include "freertos/task.h"
 #endif
 
+#ifdef _WIN32	/* no C11 aligned_alloc there; its replacement needs its own free */
+#include <malloc.h>
+#define aligned_alloc(alignment, size) _aligned_malloc(size, alignment)
+#define free(p) _aligned_free(p)
+#endif
+
 void fft1024_fwd(float *data); /* lte_phy (esp-dsp radix 4): forward, in place, natural order */
 
 enum { nfft = 1024, nshift = CS_SHIFTS_WIDE, bins_per_shift = 5, nblk = 4 };

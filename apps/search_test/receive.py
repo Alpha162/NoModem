@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 import ctypes
+import os
 from pathlib import Path
 import random
 import time
@@ -116,7 +117,12 @@ def main():
     args = parser.parse_args()
     if args.bursts < 1:
         parser.error("Expected a positive burst count")
-    lib = ctypes.CDLL(str(Path(__file__).resolve().parent / "build/search.so"))
+    build = Path(__file__).resolve().parent / "build"
+    names = ("search.dll", "search.so") if os.name == "nt" else ("search.so",)
+    library = next((build / name for name in names if (build / name).exists()), None)
+    if library is None:
+        parser.error(f"Run make first: no {names[0]} in {build}")
+    lib = ctypes.CDLL(str(library))
     search = lib.search
     search.argtypes = [ctypes.c_char_p, ctypes.c_int]
     search_shift = lib.search_shift
@@ -132,7 +138,10 @@ def main():
             n = min(left, args.reopen_every) if args.reopen_every > 0 else left
             if left != args.bursts:
                 time.sleep(2)
-            capture_session(args, tune, shift_hz, n, hits, search, search_shift, left == args.bursts)
+            try:
+                capture_session(args, tune, shift_hz, n, hits, search, search_shift, left == args.bursts)
+            except serial.SerialException as exc:
+                raise SystemExit(f"Serial port {args.port}: {exc}")
             left -= n
         repeated = {pci: n for pci, n in hits.items() if n >= 2}
         where = f"{freq:g} MHz" + (f" (tuned {tune}, shifted {shift_hz / 1e3:+g} kHz)" if shift_hz else "")
