@@ -54,7 +54,7 @@ if python3 -c 'import numpy' 2> /dev/null; then
 		for t in "plain -30 0" "plain -8 0" "plain -20 0.15" "plain -20 0.2" "asan -20 0.1"; do	# noise under a tone in dB, share of blocks lost (with more a link breaks now and then, and this device does not begin anew)
 			set -- $t "$@"
 			pre=; [ "$1" = plain ] || pre="$("${CC:-cc}" -print-file-name=libasan.so) $("${CC:-cc}" -print-file-name=libubsan.so)"
-			MS=200000 ASAN_OPTIONS=detect_leaks=0 LD_PRELOAD="$pre" python3 -W ignore site_test.py "$o/$1.so" "$2" "$3" > "$o/site" 2>&1 || bad=1
+			MS=300000 ASAN_OPTIONS=detect_leaks=0 LD_PRELOAD="$pre" python3 -W ignore site_test.py "$o/$1.so" "$2" "$3" > "$o/site" 2>&1 || bad=1
 			echo "$(tail -1 "$o/site") ($t)"; shift 3
 		done
 	fi
