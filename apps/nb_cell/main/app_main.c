@@ -196,21 +196,11 @@ static int have;		/* cards */
 static void random_fill(void *to, size_t n) { esp_fill_random(to, n); }
 
 /* The start line's cards. Their number, or -1. */
-static int read_cards(char *p)
+static int read_cards(const char *p)
 {
-	char imsi[20], k[40], opc[40];
-	int n = 0, used;
-	uint8_t plmn[3];
-	for (; sscanf(p, "%19s %39s %39s%n", imsi, k, opc, &used) == 3; p += used, n++) {
-		if (n == cards || strlen(imsi) != 15 || strspn(imsi, "0123456789") != 15 || (n && strncmp(imsi, subs[0].imsi, 5)) || tower_plmn(imsi, plmn) || strlen(k) != 32 || strlen(opc) != 32) break;
-		subs[n] = (struct tower_sub){.amf = {0x80}, .sqn = 32};
-		memcpy(subs[n].imsi, imsi, 16);
-		unsigned a = 0, b = 0;
-		for (int i = 0; i < 16 && sscanf(k + 2 * i, "%2x", &a) == 1 && sscanf(opc + 2 * i, "%2x", &b) == 1; i++) subs[n].key[i] = (uint8_t)a, subs[n].opc[i] = (uint8_t)b;
-	}
-	while (*p == ' ') p++;
-	wipe(imsi, sizeof(imsi)), wipe(k, sizeof(k)), wipe(opc, sizeof(opc));
-	return *p ? -1 : n;
+	int n = 0, rc;
+	while ((rc = tower_card(&p, n < cards ? &subs[n] : NULL, n ? subs[0].imsi : NULL)) > 0) n++;
+	return rc ? -1 : n;
 }
 
 /* What is typed, and what the PC sends beside the internet's packets: lines. */
