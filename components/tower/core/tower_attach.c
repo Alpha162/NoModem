@@ -110,7 +110,7 @@ static size_t start_rrc(struct tower_link *t, uint8_t message)
 static int protect_nas(struct tower_link *t, uint8_t header, uint8_t *nas, size_t n)
 {
 	const uint32_t count = t->nas_dl++;
-	if (kept(t)) kept(t)->nas_dl = t->nas_dl;
+	if (kept(t) && t->nas_on) kept(t)->nas_dl = t->nas_dl;	/* (before the Security Mode Complete the record is the old key's) */
 	nas[0] = header;
 	nas[5] = (uint8_t)count;
 	int rc = header == hdr_integrity_new ? 0 :
@@ -174,12 +174,16 @@ static size_t take(struct tower_link *t, bool worst, uint8_t *to)
 }
 
 /* The next packet goes on the DRB; its length field becomes the PDCP header. */
+/* ESM DATA TRANSPORT (TS 24.301 8.3.25): the length field is its container's. A function of its own, for the 4G cell's small stack has no room for its buffer. */
+static __attribute__((noinline)) int nb_packet(struct tower_link *t)
+{
+	uint8_t nas[nas_header + 3 + TOWER_SDU_BYTES] = {[nas_header] = TOWER_EBI << 4 | 2, 0, data_transport};
+	return send_nas(t, hdr_ciphered, nas, 3U + take(t, false, nas + nas_header + 3));
+}
+
 static int send_packet(struct tower_link *t)
 {
-	if (t->net->nb) {	/* ESM DATA TRANSPORT (TS 24.301 8.3.25): the length field is its container's */
-		uint8_t nas[nas_header + 3 + TOWER_SDU_BYTES] = {[nas_header] = TOWER_EBI << 4 | 2, 0, data_transport};
-		return send_nas(t, hdr_ciphered, nas, 3U + take(t, false, nas + nas_header + 3));
-	}
+	if (t->net->nb) return nb_packet(t);
 	const size_t n = take(t, false, t->tx.sdu);
 	const uint32_t count = t->rb[TOWER_DRB_LCID - 1].dl_count++;
 	put16(t->tx.sdu, 0x8000U | (count & 0xfffU));
@@ -574,7 +578,7 @@ static int ul_nas(struct tower_link *t, uint8_t *nas, size_t size)
 	if (rc == 0) rc = cipher(t, t->k_enc, count, S3_LTE_NAS_BEARER, S3_LTE_NAS_DIR_UL, p, size);
 	if (rc) return rc;
 	t->nas_ul = count + 1U;
-	if (kept(t)) kept(t)->nas_ul = t->nas_ul;
+	if (kept(t) && t->nas_on) kept(t)->nas_ul = t->nas_ul;
 
 	const bool emm = p[0] == 0x07;
 	if (first && emm && p[1] == 0x5e) {				/* Security Mode Complete */
