@@ -97,13 +97,15 @@ antenna and a PC are enough.
 
 | Item | Status |
 |---|---|
-| Cell: found, sign-in, encryption, address | done with one commercial modem (nRF9151), over a cable: 6 of 6 tries |
+| Cell: found, sign-in, encryption, address | done with one commercial modem (nRF9151), over a cable: 5 of 5 tries with the present settings. With an older one five runs failed: the cell told devices to stay away below -100 dBm, and in the three of them that were measured the modem heard it at just that level. The limit is -116 dBm now |
 | Cell: 10 minutes on one link | done with the same modem: 122 of 122 pings, about 0.3 s each |
 | Cell: names, UDP, TCP through a PC | done with the same modem: a name after 0.8 s, 500 bytes there and back in 1.7 s, a page of 891 bytes after 2.4 s. Larger files: not tried |
 | Cell: text messages | done with the same modem, one each way: to a device that rests it was there 1 s after it was typed |
 | Cell: back from a rest | done with the same modem, five times in 5 minutes |
-| Cell: back after the cell was gone | open: after 20 s without the cell the modem finds it again, but the cell has forgotten it, and the modem does not sign in anew. At rest it then also loses the cell about every 43 s, for a second |
+| Cell: back after the cell was gone | done with the same modem, 3 of 3 tries: the cell was off for 20 s, and 39 to 68 s after its restart the modem had signed in anew by itself. Once the cell went off during a link, twice while the modem rested |
+| Cell: a device at rest after such a restart | no loss in the last two runs, 9 minutes each. In two runs before, the modem lost the cell for a second up to six minutes. The limit of -100 dBm is the likely cause, not proven: in the last two runs the cell went off while the modem rested, not during a link, and the level was 1 to 3 dB over the old limit |
 | Cell: on a second board | found and signed in after the board had sent for a good minute (one try), not after a cold start. A long run there is open: that one ended after about 4 minutes, when the board fell off its USB port |
+| Cell: found by a device that does not know it | done: `%NCELLMEAS` found six of six cell numbers (2, 3, 74, 126, 300, 503) within 24 s, and the modem has signed in with each of them |
 | Cell: a weak signal | open: nothing is repeated, so it does not reach the places NB-IoT is made for |
 | Cell: long sleep (PSM, eDRX), fewer and shorter turns of the radio | open |
 | Cell: several devices at once | open: a second one that signs in takes the place of the first. Up to three cards are known |

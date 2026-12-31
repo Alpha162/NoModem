@@ -2,7 +2,7 @@
 /* nb_cell: the ESP32-S3 as a small NB-IoT test cell (components/tower/nb): band 1, 2140.0 / 1950.0 MHz, a carrier of 200 kHz of its own. One device at a
  * time signs in with a test card, gets an address and answers to pings and DNS from the cell itself, and the internet through scripts/lab/internet.py on the
  * PC, all of it over the control plane. It transmits only in a build with NB_CELL_ALLOW_TX, only after the start line
- *   s <seconds> <step> <barred> <gain> [<IMSI> <K> <OPc>] ...
+ *   s <seconds> <step> <barred> <gain> [<cell's number, 0 to 503>] [<IMSI> <K> <OPc>] ...
  * step: transmit power, 0 (weakest) to 17. barred 1: no device may use it. gain: the receiver's, 0 to 90. Up to three cards of one test network (001,
  * 999), never printed; without one the network is 001-01 and nobody can sign in. While it runs: t <number> <text>, a text (99910001: the first card's device);
  * p <seconds>, the cell pings the device so often (0: no more). It ends when the time is over or at any other key; then the board restarts, silent.
@@ -146,7 +146,7 @@ static int sending(int step, int gain, int32_t ppb)
 	g.tune = 1.0 / (1.0 + (double)g.step / (1e9 * SUBFRAME));
 	g.hz = (double)esp_sdr_get_lo_residual_hz() * NB_UL_MHZ / NB_DL_MHZ - esp_sdr_lo_residual_at_hz(NB_UL_MHZ);
 	if (g.step > 15000000000LL || g.step < -15000000000LL) rc = -ERANGE;	/* the hole would be shorter than the driver's */
-	P("nb: %d.0 MHz, cell %d, step %d (%d quarters of a dBm, a pilot %d dBm), gain %d, crystal %ld ppb, heap %u: sending\n", NB_DL_MHZ, pci, step, esp_sdr_tx_power(step), cell.nrs_dbm,
+	P("nb: %d.0 MHz, cell %d, step %d (%d quarters of a dBm, a pilot %d dBm), gain %d, crystal %ld ppb, heap %u: sending\n", NB_DL_MHZ, cell.pci, step, esp_sdr_tx_power(step), cell.nrs_dbm,
 	  gain, (long)ppb, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 	g.t0 = sdr_cycles64() + sdr_us_to_cycles(20000);
 	while (rc == 0) {		/* a stream from each silence to the next */
@@ -196,21 +196,11 @@ static int have;		/* cards */
 static void random_fill(void *to, size_t n) { esp_fill_random(to, n); }
 
 /* The start line's cards. Their number, or -1. */
-static int read_cards(char *p)
+static int read_cards(const char *p)
 {
-	char imsi[20], k[40], opc[40];
-	int n = 0, used;
-	uint8_t plmn[3];
-	for (; sscanf(p, "%19s %39s %39s%n", imsi, k, opc, &used) == 3; p += used, n++) {
-		if (n == cards || strlen(imsi) != 15 || strspn(imsi, "0123456789") != 15 || (n && strncmp(imsi, subs[0].imsi, 5)) || tower_plmn(imsi, plmn) || strlen(k) != 32 || strlen(opc) != 32) break;
-		subs[n] = (struct tower_sub){.amf = {0x80}, .sqn = 32};
-		memcpy(subs[n].imsi, imsi, 16);
-		unsigned a = 0, b = 0;
-		for (int i = 0; i < 16 && sscanf(k + 2 * i, "%2x", &a) == 1 && sscanf(opc + 2 * i, "%2x", &b) == 1; i++) subs[n].key[i] = (uint8_t)a, subs[n].opc[i] = (uint8_t)b;
-	}
-	while (*p == ' ') p++;
-	wipe(imsi, sizeof(imsi)), wipe(k, sizeof(k)), wipe(opc, sizeof(opc));
-	return *p ? -1 : n;
+	int n = 0, rc;
+	while ((rc = tower_card(&p, n < cards ? &subs[n] : NULL, n ? subs[0].imsi : NULL)) > 0) n++;
+	return rc ? -1 : n;
 }
 
 /* What is typed, and what the PC sends beside the internet's packets: lines. */
@@ -265,7 +255,7 @@ static void core_task(void *arg)
 			P("nb: packets: %lu from the devices (the last with %u hops left), dropped %lu odd, %lu with a wrong sum, %lu of a wrong address; %lu to the PC, %lu from it, the PC %s\n", (unsigned long)tower_ip_count.all,
 			  tower_ip_count.hops, (unsigned long)tower_ip_count.odd, (unsigned long)tower_ip_count.sum, (unsigned long)tower_ip_count.address, (unsigned long)tower_host_count.up, (unsigned long)tower_host_count.down,
 			  tower_host_on() ? "answers" : "is SILENT");
-		} else P("nb_cell: silent (reset %d). Start: s <seconds> <step 0..%d> <barred 1 or 0> <gain 0..%d> [<IMSI> <K> <OPc>] ...\n", (int)esp_reset_reason(), step_most, gain_most);
+		} else P("nb_cell: silent (reset %d). Start: s <seconds> <step 0..%d> <barred 1 or 0> <gain 0..%d> [<cell 0..503>] [<IMSI> <K> <OPc>] ...\n", (int)esp_reset_reason(), step_most, gain_most);
 	}
 }
 
@@ -279,6 +269,11 @@ static void cell_task(void *arg)
 		char *p = typed + 1;
 		bool right = true;
 		for (int i = 0; i < 4; i++) { char *end; v[i] = strtol(p, &end, 10), right &= end != p, p = end; }
+		char *rest;
+		const long third = strtol(p, &rest, 10);
+		const bool named = rest != p && rest - p < 5;	/* " 503": the cell's number; a card's is longer */
+		const uint16_t number = named ? (uint16_t)third : pci;
+		if (named) p = rest, right &= third >= 0 && third <= 503;
 		have = right ? read_cards(p) : -1;
 		wipe(typed, sizeof(typed));
 		if (have < 0 || v[0] < 1 || v[0] > seconds_most || v[1] < 0 || v[1] > step_most || (v[2] | 1) != 1 || v[3] < 0 || v[3] > gain_most) { P("nb_cell: REFUSED: a number, or a card that is malformed, not of a test network (001, 999) or not of the first one's. Nothing is sent.\n"); continue; }
@@ -286,7 +281,7 @@ static void cell_task(void *arg)
 		if (!may_send) { P("nb_cell: REFUSED: transmit not allowed in this build (menuconfig: nb_cell). Nothing is sent.\n"); continue; }
 		(void)board_value_load("nb_starts", &starts), (void)board_value_store("nb_starts", ++starts);
 		const char *const of = have ? subs[0].imsi : "00101";
-		cell = (struct nb_cell){.pci = pci, .mcc = (uint16_t)((of[0] & 15) * 100 + (of[1] & 15) * 10 + (of[2] & 15)), .mnc = (uint16_t)((of[3] & 15) * 10 + (of[4] & 15)), .tac = 1, .id = 1, .barred = v[2], .starts = (uint32_t)starts,
+		cell = (struct nb_cell){.pci = number, .mcc = (uint16_t)((of[0] & 15) * 100 + (of[1] & 15) * 10 + (of[2] & 15)), .mnc = (uint16_t)((of[3] & 15) * 10 + (of[4] & 15)), .tac = (uint16_t)(1 + (uint32_t)starts % 65000) /* another area each time: a device that was here reports, and learns that it is forgotten */, .id = 1, .barred = v[2], .starts = (uint32_t)starts,
 					.nrs_dbm = (int8_t)lrintf((float)esp_sdr_tx_power((int)v[1]) / 4.0f - 10.8f)};	/* of 12 tones, one */
 		g.end = (uint32_t)v[0] * 1000U, g.spare = g.lead = INT32_MAX, g.stop = false, g.begin = true;
 		while (g.begin || ring[ahead - 1].next != ahead) vTaskDelay(1);

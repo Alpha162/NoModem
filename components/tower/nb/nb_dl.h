@@ -16,7 +16,7 @@ enum {
 struct nb_tone { float re, im; };		/* 1: a pilot's or a QPSK tone's size */
 
 struct nb_cell {
-	uint16_t pci;		/* even: SIB1 begins in frame 0 (36.213 table 16.4.1.3-4) */
+	uint16_t pci;
 	uint16_t mcc, mnc, tac;	/* mnc: two digits */
 	uint32_t id;		/* 28 bits */
 	int8_t nrs_dbm;		/* a pilot tone's power at the board's connector */
