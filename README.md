@@ -207,3 +207,5 @@ build on it, even when it is only used over a network. Built on [srsRAN 4G](http
 [esp-sdr-zephyr](https://github.com/cyber-murmel/esp-sdr-zephyr), the port this project started from. DECT NR+ is tested against
 [DECT-NR-Plus-SDR](https://github.com/maximpenner/DECT-NR-Plus-SDR) by Maxim Penner (AGPL-3.0). Details:
 [third_party/README.md](third_party/README.md).
+
+**[#NoModem](https://github.com/topics/nomodem):** built something with it? Add the topic `nomodem` to your repo, and it shows up there.
