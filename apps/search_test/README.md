@@ -111,6 +111,26 @@ SIB1 or an SI window is due.
 A burst holds 16 MHz, less than a 20 MHz cell. If the client reports that grants lie outside
 the captured band, tune away with `--tune-offset-mhz -2` (or 2). `--gpio` works as above.
 
+### Which frequencies to try
+
+SIB5 lists the operator's other LTE frequencies as EARFCN:
+
+| Band | Centre in MHz |
+| --- | --- |
+| 1 | 2110 + 0.1 × EARFCN |
+| 3 | 1805 + 0.1 × (EARFCN − 1200) |
+| 4 | 2110 + 0.1 × (EARFCN − 1950) |
+| 7 | 2620 + 0.1 × (EARFCN − 2750) |
+| 9 | 1844.9 + 0.1 × (EARFCN − 3800) |
+| 10 | 2110 + 0.1 × (EARFCN − 4150) |
+| 33 | 1900 + 0.1 × (EARFCN − 36000) |
+| 38 | 2570 + 0.1 × (EARFCN − 37750) |
+| 40 | 2300 + 0.1 × (EARFCN − 38650) |
+
+On an ESP32C6, ESP-SDR `1e8715f` receives from 1842 MHz up: below that it does not use the divider that the chip needs there.
+One board read cells in band 3 at 1846.7 and 1866.5 MHz. With that limit lowered in a test build, the same board
+followed the tuning down to 1798 MHz and not below. Other boards and temperatures may differ.
+
 ## Table of the cells around you
 
 `cell_table.py` searches whole bands and prints one line per cell. It needs the same firmware as `cell_info.py`:
@@ -133,6 +153,9 @@ listens to each cell again from 6 MHz below and above: a mirror image is only he
 Not supported: extended cyclic prefix or PHICH duration, 1.4 MHz cells, and system information
 scheduled with DCI format 1C or on distributed resource blocks.
 
+`--si` reads what the main list in SIB1 announces, SIB2 to SIB18. Newer ones such as SIB24 (5G neighbours) are
+announced in a second list that it does not read yet. Wireshark shows both lists in the SIB1 of the `--pcap` file.
+
 The SI messages are printed in hexadecimal. Wireshark reads the `--pcap` file:
 
 ```sh
@@ -144,8 +167,8 @@ The output identifies cells and so your location. Keep it out of public reports.
 `make check-decode` runs synthetic subframes through the decoder and synthetic cells through the search. The synthesiser shares the
 resource element positions with the decoder, so a mistake there would only show on a live cell.
 
-Tried with Seeed XIAO ESP32C6 boards and external antennas, on Windows: six cells of three
-operators in bands 1, 7 and 40, FDD and TDD, of 10, 15 and 20 MHz, all with four antenna ports.
+Tried with Seeed XIAO ESP32C6 boards and external antennas, on Windows: eight cells of three
+operators in bands 1, 3, 7 and 40, FDD and TDD, of 10, 15 and 20 MHz, all with four antenna ports.
 Other antenna counts and bandwidths have only been tested on synthetic signals.
 
 ## Board report

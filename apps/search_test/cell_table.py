@@ -21,9 +21,9 @@ import lte_decode as lte
 from cell_info import read_cell
 from receive import capture, command, connect, gpio_setting
 
-BANDS = {1: (2110, 2170), 2: (1930, 1990), 3: (1805, 1880), 4: (2110, 2155), 7: (2620, 2690), 25: (1930, 1995),
-         30: (2350, 2360), 34: (2010, 2025), 38: (2570, 2620), 39: (1880, 1920), 40: (2300, 2400), 41: (2496, 2690),
-         65: (2110, 2200), 66: (2110, 2200)}
+BANDS = {1: (2110, 2170), 2: (1930, 1990), 3: (1805, 1880), 4: (2110, 2155), 7: (2620, 2690), 9: (1844.9, 1879.9),
+         10: (2110, 2170), 25: (1930, 1995), 30: (2350, 2360), 33: (1900, 1920), 34: (2010, 2025),
+         38: (2570, 2620), 39: (1880, 1920), 40: (2300, 2400), 41: (2496, 2690), 65: (2110, 2200), 66: (2110, 2200)}
 STEP = 14           # MHz between tunings: centres up to 7 MHz away are searched, a burst holds 8 on each side
 SIZE = 16384        # FFT of a burst, bins of 977 Hz
 NARROW = 2048       # bins kept around a centre: 2 MS/s
@@ -236,7 +236,7 @@ def show(rows, hide, read_them):
         details = "" if not read_them else "no MIB (weak?)" if not mib else "no SIB1" if not sib1 else (
             f"PLMN {' '.join(map(x, sib1['plmns']))} TAC {x(sib1['tac'])} cell {x(sib1['cell_id'])}" + (" barred" if sib1["barred"] else ""))
         print(f"{mhz:7.1f} {sib1['band'] if sib1 else '-':>5} {x(pci):>4} {layout:>5} {width:>7} {mib['ports'] if mib else '-':>6} "
-              f"{times:>6} {match:6.2f}  {details}")
+              f"{times or '-':>6} {f'{match:.2f}' if times else '-':>6}  {details}")
 
 
 def main():

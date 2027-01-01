@@ -247,7 +247,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("port")
     parser.add_argument("mhz", nargs="+", type=float, help="cell centre in MHz, need not be a whole number")
-    parser.add_argument("--si", action="store_true", help="also read the SI messages that SIB1 lists")
+    parser.add_argument("--si", action="store_true", help="also read the SI messages with SIB2 to SIB18 that SIB1 lists")
     parser.add_argument("--pcap", type=Path, help="write the messages for Wireshark")
     parser.add_argument("--bursts", type=int, default=80, help="bursts to find the cell")
     parser.add_argument("--rounds", type=int, default=5, help="how long to keep trying for each message")

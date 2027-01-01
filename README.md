@@ -2,6 +2,10 @@
 
 # NoModem: LTE on a $5 ESP32-S3
 
+**This is a fork** that brings the listening side to the ESP32-C6: cell search, MIB and system information,
+receive only. [Start here](apps/search_test/).<br>
+Everything below is from the [original](https://github.com/jonathanmuller/NoModem), and needs an ESP32-S3.
+
 **No modem chip. No SIM card. A real mobile network and real data.**
 
 ![chip](https://img.shields.io/badge/chip-any_ESP32--S3-blue)
