@@ -111,6 +111,25 @@ SIB1 or an SI window is due.
 A burst holds 16 MHz, less than a 20 MHz cell. If the client reports that grants lie outside
 the captured band, tune away with `--tune-offset-mhz -2` (or 2). `--gpio` works as above.
 
+## Table of the cells around you
+
+`cell_table.py` searches whole bands and prints one line per cell. It needs the same firmware as `cell_info.py`:
+
+```sh
+python cell_table.py /dev/ttyACM0 1 7 38 40
+python cell_table.py /dev/ttyACM0 2620-2690 --no-details
+```
+
+It tunes every 14 MHz and looks for every 100 kHz centre in each burst, then reads the MIB and SIB1 of what it heard
+in at least three bursts. A band takes about one to two minutes. `heard` is the number of bursts that held the cell:
+at most about one in five can, because the sync signals come every 5 ms. `match` goes from 0 to 1. With
+`--hide` the table has an x for everything that identifies a cell, so that it can be shared.
+
+Wide open, the receive filter lets in cells 9 to 15 MHz away, and at 16 MS/s these show up 16 MHz from where they are,
+so well that SIB1 decodes. The search therefore sets `BANDWIDTH 12`, puts it back afterwards, and
+listens to each cell again from 6 MHz below and above: a mirror image is only heard from one side. `cell_info.py` and
+`receive.py` do not: if you find a cell with them at an unexpected place, look 16 MHz up and down too.
+
 Not supported: extended cyclic prefix or PHICH duration, 1.4 MHz cells, and system information
 scheduled with DCI format 1C or on distributed resource blocks.
 
@@ -122,7 +141,7 @@ tshark -r si.pcap -V -o 'uat:user_dlts:"User 0 (DLT=147)","lte-rrc.bcch.dl.sch",
 
 The output identifies cells and so your location. Keep it out of public reports.
 
-`make check-decode` runs synthetic subframes through the decoder. The synthesiser shares the
+`make check-decode` runs synthetic subframes through the decoder and synthetic cells through the search. The synthesiser shares the
 resource element positions with the decoder, so a mistake there would only show on a live cell.
 
 Tried with Seeed XIAO ESP32C6 boards and external antennas, on Windows: six cells of three

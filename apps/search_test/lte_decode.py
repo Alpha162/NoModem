@@ -444,6 +444,14 @@ def find_cell(raw, shift=0.0):
         if s >= 7 and s + N <= len(y):
             prefix += np.vdot(y[s - 7:s], y[s - 7 + N:s + N])
     f += np.angle(prefix) / (2 * np.pi * N) * RATE
+    # The best SSS can come from a trial frequency next to the right one, and a busy cell sends data beside the PSS:
+    # measure the PSS again at the refined frequency, on its own subcarriers only.
+    y = rotate(x, f, RATE)
+    for p in range(place - 3, place + 4):
+        seen = spectrum(y, p) if p >= 0 else None
+        if seen is not None:
+            seen = seen[SYNC % N]
+            strength = max(strength, float(np.abs(np.vdot(pss(pci % 3), seen)) ** 2 / (62 * np.sum(np.abs(seen) ** 2) + 1e-9)))
     return dict(cell=Cell(pci, layout, float(f), shift), pss=strength ** 0.5, sss=float(score),
                 second=float(ranked[1][0]), sf5=sf5, place=place)
 

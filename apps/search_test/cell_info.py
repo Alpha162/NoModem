@@ -173,7 +173,9 @@ def explain(blocks, grants):
         f"; {unseen:.0%} of it is outside the captured band: try --tune-offset-mhz" if unseen > 0.3 else "")
 
 
-def read_cell(args, freq, pool):
+def read_cell(args, freq, pool, found=None):
+    """Prints what it reads and returns the messages. `found` (a dict) gets the cell, MIB and SIB1 as they turn up."""
+    found = {} if found is None else found
     tune = round(freq) + args.tune_offset_mhz
     shift = float(round((freq - tune) * 1e6))
     kept = []
@@ -195,11 +197,13 @@ def read_cell(args, freq, pool):
             if cell is None:
                 print(f"{freq:g} MHz: no cell in {args.bursts} bursts", flush=True)
                 return kept
+            found["cell"] = cell
             print(f"{freq:g} MHz: PCI {cell.pci}, {cell.layout}, {cell.cfo / freq:+.2f} ppm, in {times} of {args.bursts} bursts", flush=True)
             mib, times = radio.frame_clock(cell)
             if mib is None:
                 print("  MIB: not decoded", flush=True)
                 return kept
+            found["mib"] = mib
             print(f"  MIB ({times} times): {mib['rb']} resource blocks, {mib['ports']} antenna ports, "
                   f"PHICH {mib['phich']} {mib['ng']:.2g}", flush=True)
             if mib["phich"] == "extended" or mib["rb"] < 15:
@@ -211,6 +215,7 @@ def read_cell(args, freq, pool):
             sib1 = lte.parse_sib1(blocks.most_common(1)[0][0]) if blocks else None
             if sib1 is None:
                 return kept
+            found["sib1"] = sib1
             kept.append(blocks.most_common(1)[0][0])
             print(f"    PLMN {', '.join(sib1['plmns'])}, TAC {sib1['tac']}, cell {sib1['cell_id']} "
                   f"({sib1['cell_id'] >> 8}/{sib1['cell_id'] & 255}), band {sib1['band']}"

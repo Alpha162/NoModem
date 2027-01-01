@@ -26,6 +26,7 @@ check: $(lib)
 
 check-decode:
 	$(PYTHON) check_decode.py
+	$(PYTHON) check_table.py
 
 clean:
 	rm -rf build
