@@ -146,6 +146,10 @@ static bool run(char **w, int n)
 		scan_diag = 0;
 		scan_print(g_cells, g_n);
 	}
+	else if (!strcmp(w[0], "prio") && n <= 2) { /* SIB3/5/6/7 priorities after SIB1, off by default */
+		if (n == 2) scan_prio = !strcmp(w[1], "on") ? si_prio_read : NULL;
+		P("prio %s\n", scan_prio ? "on (up to 10 s more for each cell)" : "off");
+	}
 	else if (!strcmp(w[0], "gain") && n == 2) P("gain %s: %d\n", w[1], esp_sdr_rx_set_gain(atoi(w[1])));
 	else if (!strcmp(w[0], "ppb") && n == 2) P("ppb %s: %d\n", w[1], esp_sdr_set_freq_corr_ppb(atoi(w[1])));
 	else if (!strcmp(w[0], "heap"))
@@ -183,7 +187,7 @@ static void scan_task(void *arg)
 	g_start_rc = rc;
 	if (rc != 0) P("cell_scan: start failed (%d)\n", rc);
 	else P("cell_scan: ready; crystal %ld ppb (%s). Commands: scan [band | from to], nr [band | MHz], lock <MHz> [PCI], "
-	       "xtal [set <ppb> | clear], selftest, diag <MHz>\n", (long)ppb, g_stored ? "stored" : "not measured yet");
+	       "xtal [set <ppb> | clear], selftest, diag <MHz>, prio [on | off]\n", (long)ppb, g_stored ? "stored" : "not measured yet");
 	static const struct lab_shell shell = {build_stamp, no_sim, sim_none, sim_clear, run};
 	lab_shell_run(&shell);
 }
