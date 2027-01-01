@@ -50,6 +50,7 @@ def check_bookkeeping():
     rows = [(2344.0, 5, "TDD", 9, 0.6, {}), (2360.0, 5, "TDD", 12, 0.6, {}), (2376.0, 6, "TDD", 3, 0.6, {})]
     assert table.without_images(rows) == rows[1:]
     assert [table.image_of(*n) for n in ((8, 9), (0, 9), (9, 1), (2, 0), (3, 9), (0, 0))] == [0, 16, -16, 0, 0, 0]
+    assert [table.beside(n) for n in (1846.7, 1850.0, 2132.3)] == [(1842, 1853), (1844, 1856), (2126, 2138)]
 
 
 def main():

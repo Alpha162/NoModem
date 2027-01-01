@@ -31,6 +31,7 @@ HALF = 500          # bins on each side that hold the 62 subcarriers and the fre
 ERRORS = np.arange(-3, 4) * 7.5e3      # Hz, crystal error tried
 LOOK_CLOSER = 0.45  # PSS match from which the SSS is checked
 CLOSER = 5          # centres per burst that are checked
+LOWEST = 1842       # MHz: an ESP32C6 with ESP-SDR 1e8715f says OK to a lower tuning, but does not go there
 
 
 def references():
@@ -172,12 +173,18 @@ def image_of(below, above):
     return 16 if above > below else -16
 
 
+def beside(mhz):
+    """Tunings 6 MHz below and above a cell, for image_of. Closer if the radio cannot go that low."""
+    below = round(mhz) - 6
+    return max(below, LOWEST) if mhz >= LOWEST else below, round(mhz) + 6
+
+
 def images(args, rows, pool):
     """Rows that are mirror images of a cell 16 MHz away: {row key: real MHz}."""
     jobs = []
     with receiver(args) as (port, count):
         for mhz in sorted({row[0] for row in rows}):
-            heard = [listen(port, count, tune, np.array([(mhz - tune) * 1e6]), 50, pool) for tune in (round(mhz) - 6, round(mhz) + 6)]
+            heard = [listen(port, count, tune, np.array([(mhz - tune) * 1e6]), 50, pool) for tune in beside(mhz)]
             if None not in heard:
                 jobs.append((mhz, [[c[1:3] for cells in found for c in cells] for found in heard]))
     out = {}
