@@ -306,10 +306,10 @@ static void cell_ul(long n, int got);
 static void cell_dl(long n, struct air *a);
 
 static bool let_gone(void);	/* mhz20: the cell dropped the connection without its core */
-/* The cell's call for a phone with a text waiting, in its frame of each 32 (enb_m4.c, page()). */
+/* The cell's call for a phone with a text or a packet waiting, in its frame of each 32 (enb_m4.c, page()). */
 static void page_dl(long n, struct air *a)
 {
-	if (n % 10 != 9 || (tower_conn_live(&conn) && !let_gone()) || !cfg.texts) return;
+	if (n % 10 != 9 || (tower_conn_live(&conn) && !let_gone())) return;
 	if (n / 10 % 3000 == 0) known.pages = 0;	/* after half a minute once more, as a message centre does */
 	a->page = tower_page(&net, &sub, 1, (uint32_t)(n / 10 % 1024), a->mac) == 0;
 	if (verbose && a->page) printf("  %9.2f ms cell: a page\n", now / MS);
@@ -622,7 +622,7 @@ void msg3_real_stage_restore_rx(size_t words) { (void)words; spend(70); }
 void msg3_real_stage_capture_done(size_t words) { (void)words; st.steps -= MIN(st.steps, 2.0); }
 void msg3_real_stage_cancel(void) {}
 int msg3_real_stage_set_dmrs(unsigned n) { (void)n; spend(400); return 0; }
-int msg3_real_stage_shift_rb_deadline(int d, uint32_t t) { (void)d; (void)t; spend(100); return 0; }
+int msg3_real_stage_shift_rb_deadline(int d, uint32_t t) { (void)t; st.shift = d; spend(100); return 0; }
 void msg3_real_stage_shift_join(void) {}
 int msg3_real_fire_staged_at(uint32_t target, uint32_t f) { spend(200); return fire(target, f); }
 int lte_phy_mem_init(void) { return 0; }
