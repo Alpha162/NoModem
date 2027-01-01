@@ -40,6 +40,7 @@ gives you.
 | `selftest` | Made-up cells through the detector: should end with `0 wrong` and `0 phantoms` |
 | `diag <MHz>` | One raster point with every step of the search printed (the crystal value is not stored) |
 | `ppb <value>` | Sets the crystal correction (ppb, positive when the board's clock runs high) until the next reset, without storing it: for a board whose cells never give a MIB. A steady `lock` offset of +46.9 kHz at 2137.5 MHz is `ppb -21941` |
+| `prio on` / `prio off` | The next scans also read each cell's reselection priorities (README); any key stops. Off after a reset |
 | `gain <index>` | Fixed receive gain, an index into the radio's gain table, not dB (the start sets 40; `-1` hands it to the radio's AGC) |
 | `heap` | Free internal RAM, its low point, and the unused stack of the scan task |
 

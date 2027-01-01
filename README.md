@@ -93,6 +93,9 @@ lte> scan 1
 **No cells?** Go near a window and try `scan 3`, `scan 7` or `scan` for all bands. `selftest` tells you if the board is fine, `nr` looks
 for 5G cells, `lock 2140.0` is a live signal meter. [All commands](docs/getting-started.md#with-just-a-board-the-cell-scanner)
 
+After `prio on` a scan also reads how a cell ranks itself (SIB3), other 4G frequencies (SIB5), 3G (SIB6) and 2G (SIB7) for resting
+phones: 0 to 7, `-` for not read or not sent. Up to 10 seconds more for each cell.
+
 > **Privacy:** a scan tells where you are. Hide the cell identity and area code before you post one.
 
 ## Connect to a real network (lab)
