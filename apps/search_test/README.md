@@ -127,9 +127,34 @@ SIB5 lists the operator's other LTE frequencies as EARFCN:
 | 38 | 2570 + 0.1 × (EARFCN − 37750) |
 | 40 | 2300 + 0.1 × (EARFCN − 38650) |
 
-On an ESP32C6, ESP-SDR `1e8715f` receives from 1842 MHz up: below that it does not use the divider that the chip needs there.
-One board read cells in band 3 at 1846.7 and 1866.5 MHz. With that limit lowered in a test build, the same board
-followed the tuning down to 1798 MHz and not below. Other boards and temperatures may differ.
+### How low and how high it goes
+
+ESP-SDR says OK to anything from 100 to 6000 MHz, also where the radio cannot follow. What you receive then comes from
+somewhere else. The tools print a warning outside 1842 to 2887 MHz, and `tuning_range.py` measures the range of your
+board in about a minute:
+
+```sh
+python tuning_range.py /dev/ttyACM0
+```
+
+It needs no signal generator. The board's 40 MHz crystal leaks into the receiver at every multiple of 40 MHz: tuned to
+1877 MHz, a thin line has to stand at exactly +3 MHz. One ESP32C6 at room temperature:
+
+| ESP-SDR `1e8715f` | Lowest | Highest |
+| --- | --- | --- |
+| as it is | 1842 MHz | 2887 MHz, and lost by 2913 (nothing can be seen in between) |
+| with the lower limit changed | 1798 MHz | the same |
+
+The lower limit is in ESP-SDR, in `rx_lo_plan()` in `main/common/rx_lo.h`. From 1842 to 2209 MHz it runs the oscillator
+at 6/5 of the frequency and divides, below 1842 it does not, and the oscillator cannot go that low by itself. To try
+lower, change that number before you build ESP-SDR, and measure your board again:
+
+```sh
+sed -i 's/mhz >= 1842/mhz >= 1700/' main/common/rx_lo.h
+```
+
+ESP-SDR keeps to the range its authors have checked, so below 1842 you are on your own. In band 3 only the upper part can be
+received, so ask `cell_table.py` for `1842-1880` instead of `3`. This board read cells at 1846.7 and 1866.5 MHz.
 
 ## Table of the cells around you
 

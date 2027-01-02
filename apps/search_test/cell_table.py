@@ -19,7 +19,7 @@ import serial
 
 import lte_decode as lte
 from cell_info import read_cell
-from receive import capture, command, connect, gpio_setting
+from receive import LOWEST, capture, command, connect, gpio_setting, warn_about
 
 BANDS = {1: (2110, 2170), 2: (1930, 1990), 3: (1805, 1880), 4: (2110, 2155), 7: (2620, 2690), 9: (1844.9, 1879.9),
          10: (2110, 2170), 25: (1930, 1995), 30: (2350, 2360), 33: (1900, 1920), 34: (2010, 2025),
@@ -31,7 +31,6 @@ HALF = 500          # bins on each side that hold the 62 subcarriers and the fre
 ERRORS = np.arange(-3, 4) * 7.5e3      # Hz, crystal error tried
 LOOK_CLOSER = 0.45  # PSS match from which the SSS is checked
 CLOSER = 5          # centres per burst that are checked
-LOWEST = 1842       # MHz: an ESP32C6 with ESP-SDR 1e8715f says OK to a lower tuning, but does not go there
 
 
 def references():
@@ -257,10 +256,12 @@ def main():
     parser.add_argument("--gpio", action="append", type=gpio_setting, default=[], metavar="PIN=STATE",
                         help="set a spare GPIO (Z, 0 or 1) before tuning: for a board with an antenna switch")
     args = parser.parse_args()
+    tunings = tunings_for(args.where)
+    warn_about(tune for tune, _ in tunings)
     start = time.perf_counter()
     try:
         with ProcessPoolExecutor(max(1, min(8, (os.cpu_count() or 2) // 2))) as pool:
-            cells = group(sweep(args, tunings_for(args.where), pool))
+            cells = group(sweep(args, tunings, pool))
             ppm = crystal(cells) if cells else 0.0
             rows = {}
             for hz, pci, layout, times, match in cells:

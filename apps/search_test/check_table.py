@@ -8,6 +8,7 @@ import numpy as np
 
 import cell_table as table
 import lte_decode as lte
+import tuning_range
 from check_decode import make_burst, make_grid
 
 SHIFTS = np.arange(-70, 71) * 1e5
@@ -53,8 +54,25 @@ def check_bookkeeping():
     assert [table.beside(n) for n in (1846.7, 1850.0, 2132.3)] == [(1842, 1853), (1844, 1856), (2126, 2138)]
 
 
+def check_tuning_range():
+    rng = np.random.default_rng(1)
+    t = np.arange(16380) / lte.CAPTURE_RATE
+    noise = [rng.normal(0, 60, (2, t.size)).T @ [1, 1j] for _ in range(6)]
+    for offset in (-7, -4, 1, 3, 7):
+        tone = 8 * np.exp(2j * np.pi * offset * 1e6 * t)
+        assert tuning_range.line([x + tone for x in noise], offset) > tuning_range.CLEAR, offset
+        assert tuning_range.line([x + 5 * tone * (n < 2) for n, x in enumerate(noise)], offset) < tuning_range.CLEAR, offset     # blips
+        assert tuning_range.line([x + tone for x in noise], offset + 0.1) < tuning_range.CLEAR, offset       # beside its place
+    assert tuning_range.main_run({1800: False, 1840: True, 1880: True, 1920: False, 1960: True}) == (1840, 1880)
+    good = {tune: tune >= 1842 or tune == 1798 for tune in range(1793, 1848) if tune % 40}
+    assert tuning_range.edge(good, 1847, -1) == (1842, 1841)
+    assert tuning_range.edge({2873: True, 2887: True, 2913: False, 2914: False}, 2873, 1) == (2887, 2913)
+    assert tuning_range.edge({2084: True, 2086: False, 2087: True}, 2084, 1) == (2087, None)
+
+
 def main():
     check_bookkeeping()
+    check_tuning_range()
     with ProcessPoolExecutor(max(1, min(8, (os.cpu_count() or 2) // 2))) as pool:
         cells = list(pool.map(with_cell, range(120), chunksize=4))
         noise = list(pool.map(with_noise, range(400), chunksize=10))

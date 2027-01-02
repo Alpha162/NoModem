@@ -18,7 +18,7 @@ import numpy as np
 import serial
 
 import lte_decode as lte
-from receive import capture, command, connect, gpio_setting
+from receive import capture, command, connect, gpio_setting, warn_about
 
 AIM = 23    # where the subframe should begin in the burst, samples at 1.92 MS/s
 
@@ -257,6 +257,7 @@ def main():
                         help="set a spare GPIO (Z, 0 or 1) before tuning: for a board with an antenna switch")
     args = parser.parse_args()
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")     # for the worker processes
+    warn_about(round(freq) + args.tune_offset_mhz for freq in args.mhz)
     kept = []
     with ProcessPoolExecutor(max(1, min(8, (os.cpu_count() or 2) // 2))) as pool:
         for n, freq in enumerate(args.mhz):

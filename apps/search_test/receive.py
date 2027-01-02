@@ -11,6 +11,19 @@ import zlib
 
 import serial
 
+# MHz: where an ESP32C6 with ESP-SDR 1e8715f really goes. Measured with tuning_range.py on one board, the lower end
+# is a limit in ESP-SDR (see the README).
+LOWEST, HIGHEST = 1842, 2887
+
+
+def warn_about(tunings):
+    """ESP-SDR says OK to a tuning that the radio cannot reach, and what is received then comes from somewhere else."""
+    out = sorted({t for t in tunings if not LOWEST <= t <= HIGHEST})
+    if out:
+        print(f"WARNING: tuning to {', '.join(map(str, out))} MHz. An ESP32C6 with ESP-SDR 1e8715f works from {LOWEST} to {HIGHEST} MHz.\n"
+              "Outside that it says OK but listens somewhere else: no cell there means nothing, and one may be at another frequency.\n"
+              "tuning_range.py measures the range of your board.", flush=True)
+
 
 def command(port, text):
     port.write((text + "\n").encode())
@@ -127,6 +140,7 @@ def main():
     search.argtypes = [ctypes.c_char_p, ctypes.c_int]
     search_shift = lib.search_shift
     search_shift.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_double]
+    warn_about(round(freq) + args.tune_offset_mhz for freq in args.mhz)
     for freq in args.mhz:
         tune = round(freq) + args.tune_offset_mhz
         shift_hz = round((freq - tune) * 1e6)
